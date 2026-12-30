@@ -135,7 +135,11 @@ else:
     previo = json.load(open("estado.json")) if os.path.exists("estado.json") else {}
     try:
         vivo = en_sesion and 9 * 60 + 50 <= minuto; S = float(hh.iloc[-1]) if vivo else ayer
-        op = opcion_de(tk, hoy, S, vivo, ny.strftime("%H:%M")); est["opcion"] = op or previo.get("opcion"); print("opción de fábrica:", op and (op["venc"], "S de la cadena", op["S"], "S de Yahoo", op["S_yahoo"], op["vivo"], len(op["strikes"]), [x for x in op["strikes"] if abs(x[0] / op["S"] - 1) < 0.012]))
+        op = opcion_de(tk, hoy, S, vivo, ny.strftime("%H:%M")); ant = previo.get("opcion")
+        # Fuera de la sesión Yahoo solo deja el último precio negociado de cada opción, que es peor dato que la compra/venta de la última lectura en vivo:
+        # se conserva esa lectura mientras sea del mismo vencimiento.
+        if op and not vivo and ant and ant.get("vivo") and ant.get("venc") == op["venc"] and ant["venc"] >= hoy.isoformat(): op = ant
+        est["opcion"] = op or ant; print("opción de fábrica:", op and (op["venc"], "S de la cadena", op["S"], "S de Yahoo", op["S_yahoo"], op["vivo"], len(op["strikes"]), [x for x in op["strikes"] if abs(x[0] / op["S"] - 1) < 0.012]))
     except Exception as e: est["opcion"] = previo.get("opcion"); print("opción no leída:", e)
     try:
         cal = califica(tk, fs, cs, vx, pub, json.load(open("calificacion.json")) if os.path.exists("calificacion.json") else [])
