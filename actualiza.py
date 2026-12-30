@@ -82,7 +82,14 @@ def hoy_de(tk, hoy):
     if not len(b): return None
     b.index = b.index.tz_convert("America/New_York"); b = b[b.index.strftime("%Y-%m-%d") == hoy.isoformat()]; b = b[(b.index.strftime("%H:%M") >= "09:30") & (b.index.strftime("%H:%M") < "16:00")]
     if not len(b): return None
-    return dict(fecha=hoy.isoformat(), p0=round(float(b["Open"].iloc[0]), 2), p=[[min(389, (t.hour * 60 + t.minute - 570) + 4), round(float(c), 2)] for t, c in zip(b.index, b["Close"])])
+    sal = dict(fecha=hoy.isoformat(), p0=round(float(b["Open"].iloc[0]), 2), p=[[min(389, (t.hour * 60 + t.minute - 570) + 4), round(float(c), 2)] for t, c in zip(b.index, b["Close"])])
+    try:                                                   # el Nasdaq (QQQ) de hoy, para separar lo que es del mercado de lo que es propio de Amazon
+        import yfinance as yf
+        q = yf.Ticker("QQQ").history(period="1d", interval="5m", auto_adjust=False); q.index = q.index.tz_convert("America/New_York")
+        q = q[(q.index.strftime("%Y-%m-%d") == hoy.isoformat()) & (q.index.strftime("%H:%M") >= "09:30") & (q.index.strftime("%H:%M") < "16:00")]
+        if len(q): sal.update(q0=round(float(q["Open"].iloc[0]), 2), q=[[min(389, (t.hour * 60 + t.minute - 570) + 4), round(float(c), 2)] for t, c in zip(q.index, q["Close"])])
+    except Exception as e: print("Nasdaq de hoy no leído:", e)
+    return sal
 dj = None; est = {}
 if len(sys.argv) > 5:
     dix, vix = open(sys.argv[1]).read(), open(sys.argv[2]).read(); sigma, ayer, fecha = float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]; vx = vix_dic(vix)
