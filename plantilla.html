@@ -59,6 +59,7 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
     <div class="bloque">
       <div class="etq" id="tituloAhora">El precio, de aquí al cierre</div>
       <div class="gordo" id="gPrecio">Esperando precio…</div>
+      <table id="zonas" style="margin-top:8px;font-size:14px"></table>
       <div class="nota" id="gPrecio2"></div>
       <div class="alerta" id="avisoRes"></div>
     </div>
@@ -128,13 +129,14 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
       <div class="dos"><input id="mAyer" inputmode="decimal" placeholder="cierre de ayer"><input id="mSigma" inputmode="decimal" placeholder="día normal %"></div>
       <p class="nota">Estos dos se rellenan solos; cámbialos solo si ves un dato equivocado.</p>
     </details>
-    <p class="nota">Las líneas finas son días reales de Amazon parecidos a hoy, puestos desde el precio de ahora: caminos posibles, no el camino. Todo son frecuencias medidas en el pasado. No es una recomendación.</p>
+    <p class="nota">Las franjas de color dicen dónde acaba el precio y cuántas veces. Las líneas finas son días reales de Amazon parecidos a hoy: caminos posibles, no el camino. Todo son frecuencias medidas en el pasado. No es una recomendación.</p>
   </aside>
 </main>
 <script>
 const MAPA = /*MAPA*/null;
 const ESTADO = /*ESTADO*/{sigma:0.015,ayer:null,fecha:""};
 const DIARIO = /*DIARIO*/null;
+const ZONAS = [[5, 6, "#2ebd85", .16, 10], [4, 5, "#2ebd85", .3, 15], [2, 4, "#7f9cc9", .4, 50], [1, 2, "#f6465d", .3, 15], [0, 1, "#f6465d", .16, 10]];   // de arriba abajo: percentiles que la limitan, color, opacidad y % de las veces
 const NIV = [0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975];
 // ===== cálculo (sin pantalla) =====
 // Abanico desde el minuto m: lista de {t, q[7]} con el cambio de precio (en días normales) hasta cada minuto futuro t.
@@ -246,11 +248,12 @@ function panel(S){
   $("vAyer").textContent = dinero(G.ayer); $("vSigma").textContent = G.sigma ? `${(G.sigma * 100).toFixed(2)} % · ${dinero(G.precio ? G.precio * G.sigma : null)} $` : "—";
   $("historia").textContent = `${MAPA.dias.toLocaleString("es")} días de AMZN, minuto a minuto, hasta ${MAPA.hasta}`;
   $("vAp").textContent = G.ancla ? dinero(G.ancla.p0) + (G.ancla.firme ? "" : t.m < 0 ? " (provisional)" : " (aproximada)") : "—";
-  if (!S.cono) { $("gPrecio").textContent = "Esperando precio…"; $("gPrecio2").textContent = ""; $("frase").textContent = ""; $("horas").innerHTML = $("escalera").innerHTML = ""; for (const id of ["pArriba", "pAbajo", "cDir", "cVix", "cGamma", "cDia", "cAncho", "cRes"]) $(id).textContent = "—"; return; }
+  if (!S.cono) { $("gPrecio").textContent = "Esperando precio…"; $("gPrecio2").textContent = ""; $("zonas").innerHTML = ""; $("frase").textContent = ""; $("horas").innerHTML = $("escalera").innerHTML = ""; for (const id of ["pArriba", "pAbajo", "cDir", "cVix", "cGamma", "cDia", "cAncho", "cRes"]) $(id).textContent = "—"; return; }
   const fin = enMinuto(S.cono, 389), R = (q, a, b) => `${dinero(S.P(q[a]))} – ${dinero(S.P(q[b]))}`, sube = 1 - probDebajo(fin, 0);
   $("tituloAhora").textContent = S.abierto ? `El precio · de ahora (${t.hora}) al cierre` : S.antes ? "El precio · hoy, de la apertura al cierre (provisional)" : "Mercado cerrado · así era el abanico al abrir";
   $("gPrecio").innerHTML = `<b>8 de cada 10</b> veces cierra entre <b>${R(fin, 1, 5)}</b>`;
-  $("gPrecio2").textContent = `La mitad de las veces, entre ${R(fin, 2, 4)}. Por encima o por debajo del precio de ahora sale parejo (${pct(sube)} / ${pct(1 - sube)}).`;
+  $("zonas").innerHTML = ZONAS.map(([a, b, col, op, p], i) => `<tr><td style="color:var(--texto)"><span class="barra" style="width:12px;height:12px;background:${col};opacity:${Math.min(1, op * 2.2)}"></span>${i === 0 ? "Por encima de " + dinero(S.P(fin[5])) : i === 4 ? "Por debajo de " + dinero(S.P(fin[1])) : dinero(S.P(fin[a])) + " – " + dinero(S.P(fin[b]))}</td><td><span class="barra" style="width:${p * 1.4}px;background:${col};opacity:${Math.min(1, op * 2.2)}"></span><b>${p} %</b></td></tr>`).join("");
+  $("gPrecio2").textContent = `Cada franja de color del gráfico es una fila de esta tabla. Por encima o por debajo del precio de ahora sale parejo (${pct(sube)} / ${pct(1 - sube)}).`;
   const res = ESTADO.resultados || [], prox = res.find(x => x >= t.fecha), falta = prox ? diasEntre(t.fecha, prox) : null;
   $("avisoRes").textContent = G.demo ? "" : S.reaccion ? `Hoy es la sesión después de resultados: el abanico va ${"×" + S.kr.toFixed(2)} más ancho de lo normal.` : falta === 0 ? "Amazon publica resultados hoy después del cierre. Mañana el precio puede abrir muy lejos (unos 6 % de media)." : falta != null && falta <= 7 ? `Amazon publica resultados el ${prox} después del cierre.` : "";
   $("cRes").textContent = prox ? `${prox} (en ${falta} días)` : "sin fecha";
@@ -296,7 +299,7 @@ function opcion(S){
   const res = ESTADO.resultados || [], pub = G.demo ? null : res.find(x => x >= t.fecha), reac = pub ? habilDespues(pub) : null, reaccion = reac && reac <= venc ? reac : null;
   const clave = [tipo, K, prima.toFixed(fabrica ? 1 : 4), venc, t.fecha, Math.floor(Math.max(t.m, -1) / 5), Math.round(G.precio * (fabrica ? 2 : 10)), G.sigma, S.gv, reaccion].join("|");
   if (OP.clave !== clave) { OP.clave = clave; OP.prima = prima; OP.res = simulaOpcion(DIARIO, {tipo, K, prima, S0: G.precio, sigma: G.sigma, grupo: S.gv, hoy: t.fecha, venc, frac, reaccion}); }
-  prima = OP.prima; const R = OP.res; if (R.error) return fuera(R.error); if (R.caminos.length < 50) return fuera("No hay historia suficiente para ese plazo.");
+  prima = OP.prima; OP.meta = tipo === "C" ? meta : null; const R = OP.res; if (R.error) return fuera(R.error); if (R.caminos.length < 50) return fuera("No hay historia suficiente para ese plazo.");
   const C = R.caminos, be = tipo === "C" ? K + prima : K - prima, fin = regla(C, null, null), mia = regla(C, meta, stop), tq = toque(C, meta), algun = toque(C, 0.0001).p;
   $("oTitulo").textContent = `La opción · ${tipo === "C" ? "Call" : "Put"} ${K} · vence ${dia(venc)}`;
   $("gOpcion").innerHTML = `<b>${Math.round(tq.p * 100)} de cada 100</b> veces llegó a <b>${sg(meta)}</b> antes de vencer`;
@@ -324,34 +327,41 @@ function pinta(){
   const S = situacion(), t = S.t; panel(S); try { opcion(S); } catch(e){ $("oNota").textContent = "No se pudo calcular la opción: " + e.message; }
   const r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W * r || cv.height !== H * r) { cv.width = W * r; cv.height = H * r; }
   cx.setTransform(r, 0, 0, r, 0, 0); cx.clearRect(0, 0, W, H);
-  const izq = 8, der = 64, arr = 14, aba = 26, x0 = Math.min(0, ...(G.serie.length ? [G.serie[0].m] : [0])), x1 = 390;
+  const chico = W < 520, fs = chico ? 12 : 11, izq = 8, der = chico ? 58 : 64, arr = 14, aba = 26, s0 = G.serie.length ? G.serie[0].m : (S.m || 0), x0 = s0 > 45 ? Math.max(0, s0 - 20) : Math.min(0, s0), x1 = 390;
   let lo = Infinity, hi = -Infinity; const ve = x => { if (isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } };
-  G.serie.forEach(q => ve(q.p)); ve(G.precio); ve(G.ayer);
-  if (S.cono) { const a = enMinuto(S.apertura, 389); ve(S.P0(a[0])); ve(S.P0(a[6])); if (S.cono.length) { const f = S.cono[S.cono.length - 1].q; ve(S.P(f[0])); ve(S.P(f[6])); } }
+  G.serie.forEach(q => ve(q.p)); ve(G.precio);
+  let pMeta = null; if (S.cono && S.cono.length) { const f = S.cono[S.cono.length - 1].q; ve(S.P(f[0])); ve(S.P(f[6]));
+    if (S.abierto && OP.res && !OP.res.error && OP.meta) { const p = OP.res.precioPara(OP.meta, OP.res.T0), d = Math.log(p / S.desde) / S.se; if (d > f[0] * 1.25 && d < f[6] * 1.25) { pMeta = p; ve(p); } } }
+  if (G.ayer && isFinite(lo) && G.ayer > lo - (hi - lo) * 0.5 && G.ayer < hi + (hi - lo) * 0.5) ve(G.ayer);
   if (!isFinite(lo)) { cx.fillStyle = "#8b98a8"; cx.font = "14px sans-serif"; cx.fillText("Conecta el precio en vivo o abre la demostración.", 16, 40); return; }
   const pad = (hi - lo) * 0.06 || hi * 0.005; lo -= pad; hi += pad;
   const X = m => izq + (m - x0) / (x1 - x0) * (W - izq - der), Y = p => arr + (hi - p) / (hi - lo) * (H - arr - aba);
-  cx.font = "11px -apple-system,Segoe UI,sans-serif"; cx.lineWidth = 1; cx.strokeStyle = "#1c232d"; cx.fillStyle = "#8b98a8"; cx.textAlign = "left";
+  cx.font = fs + "px -apple-system,Segoe UI,sans-serif"; cx.lineWidth = 1; cx.strokeStyle = "#1c232d"; cx.fillStyle = "#8b98a8"; cx.textAlign = "left";
   const paso = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find(p => (hi - lo) / p <= 9) || 100;
   for (let p = Math.ceil(lo / paso) * paso; p < hi; p += paso) { cx.beginPath(); cx.moveTo(izq, Y(p)); cx.lineTo(W - der, Y(p)); cx.stroke(); cx.fillText(p.toFixed(paso < 1 ? 1 : 0), W - der + 6, Y(p) + 4); }
   cx.textAlign = "center";
   for (let m = Math.ceil(x0 / 60) * 60 + 30; m <= 390; m += 60) { cx.beginPath(); cx.moveTo(X(m), arr); cx.lineTo(X(m), H - aba); cx.stroke(); cx.fillText(horaDe(m), X(m), H - 8); }
   if (x0 < 0) { cx.fillStyle = "rgba(255,255,255,.03)"; cx.fillRect(X(x0), arr, X(0) - X(x0), H - arr - aba); cx.fillStyle = "#8b98a8"; cx.fillText("pre mercado", (X(x0) + X(0)) / 2, arr + 12); }
-  if (G.ayer) { cx.setLineDash([3, 4]); cx.strokeStyle = "#566174"; cx.beginPath(); cx.moveTo(izq, Y(G.ayer)); cx.lineTo(W - der, Y(G.ayer)); cx.stroke(); cx.setLineDash([]); cx.textAlign = "left"; cx.fillStyle = "#566174"; cx.fillText("ayer", izq + 4, Y(G.ayer) - 4); }
+  if (G.ayer > lo && G.ayer < hi) { cx.setLineDash([3, 4]); cx.strokeStyle = "#566174"; cx.beginPath(); cx.moveTo(izq, Y(G.ayer)); cx.lineTo(W - der, Y(G.ayer)); cx.stroke(); cx.setLineDash([]); cx.textAlign = "left"; cx.fillStyle = "#566174"; cx.fillText("ayer", izq + 4, Y(G.ayer) - 4); }
   if (S.cono) {
     cx.save(); cx.beginPath(); cx.rect(izq, arr, W - izq - der, H - arr - aba); cx.clip(); cx.lineJoin = "round";
     const linea = (c, P, j) => { cx.beginPath(); c.forEach((e, i) => i ? cx.lineTo(X(e.t), Y(P(e.q[j]))) : cx.moveTo(X(e.t), Y(P(e.q[j])))); cx.stroke(); };
     const franja = (c, P, a, b, col) => { cx.fillStyle = col; cx.beginPath(); c.forEach(e => cx.lineTo(X(e.t), Y(P(e.q[b])))); for (let i = c.length - 1; i >= 0; i--) cx.lineTo(X(c[i].t), Y(P(c[i].q[a]))); cx.closePath(); cx.fill(); };
     cx.fillStyle = "#566174"; cx.beginPath(); cx.arc(X(0), Y(G.ancla.p0), 3, 0, 7); cx.fill();
     if (S.cono.length > 1) {
-      // fondo: las franjas medidas (8 de 10 y 19 de 20), muy suaves
-      franja(S.cono, S.P, 0, 6, "rgba(76,154,255,.06)"); franja(S.cono, S.P, 1, 5, "rgba(76,154,255,.09)");
-      // caminos reales: días de Amazon parecidos a hoy, minuto a minuto, puestos desde el precio de ahora
-      const cam = caminosDe(MAPA, S.gv), m0 = S.m, esc = S.se * S.ag.mult; cx.lineWidth = 1;
-      for (const c of cam) { const b = c[m0], sube = c[389] >= b; cx.strokeStyle = sube ? "rgba(46,189,133,.55)" : "rgba(246,70,93,.55)"; cx.beginPath(); cx.moveTo(X(m0), Y(S.desde)); for (let t = m0 + 1; t < 390; t++) cx.lineTo(X(t), Y(S.desde * Math.exp(esc * (c[t] - b)))); cx.stroke(); }
+      // zonas de color: cada una es una parte de las veces (10 / 15 / 50 / 15 / 10 %)
+      for (const [a, b, col, op] of ZONAS) { cx.globalAlpha = op; franja(S.cono, S.P, a, b, col); } cx.globalAlpha = 1;
+      // unos pocos caminos reales, tenues: cómo se mueve de verdad dentro de las zonas
+      const cam = caminosDe(MAPA, S.gv), m0 = S.m, esc = S.se * S.ag.mult; cx.lineWidth = 1; cx.strokeStyle = "rgba(225,232,245,.30)";
+      for (let k = 1; k < cam.length; k += 3) { const c = cam[k], b = c[m0]; cx.beginPath(); cx.moveTo(X(m0), Y(S.desde)); for (let t = m0 + 1; t < 390; t++) cx.lineTo(X(t), Y(S.desde * Math.exp(esc * (c[t] - b)))); cx.stroke(); }
       cx.restore(); cx.save();
-      const f = S.cono[S.cono.length - 1].q; cx.font = "10px -apple-system,Segoe UI,sans-serif"; cx.textAlign = "right"; cx.fillStyle = "#8fb0e0";
-      cx.fillText(`8 de 10 · ${dinero(S.P(f[5]))}`, W - der - 4, Y(S.P(f[5])) - 3); cx.fillText(`8 de 10 · ${dinero(S.P(f[1]))}`, W - der - 4, Y(S.P(f[1])) + 11);
+      // el porcentaje de cada zona, escrito donde acaba
+      const f = S.cono[S.cono.length - 1].q, ys = ZONAS.map(([a, b]) => Y(S.P((f[a] + f[b]) / 2))), sep = fs + 5;
+      for (let i = 1; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - sep); for (let i = 3; i < 5; i++) ys[i] = Math.max(ys[i], ys[i - 1] + sep);
+      cx.font = `700 ${fs + 2}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "right"; cx.lineJoin = "round";
+      ZONAS.forEach(([a, b, col, op, p], i) => { const x = W - der - 5, y = ys[i] + 5; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(p + " %", x, y); cx.fillStyle = i === 2 ? "#dbe6fb" : col; cx.fillText(p + " %", x, y); });
+      if (pMeta) { cx.setLineDash([5, 4]); cx.lineWidth = 1.5; cx.strokeStyle = "#ffd166"; cx.beginPath(); cx.moveTo(izq, Y(pMeta)); cx.lineTo(W - der, Y(pMeta)); cx.stroke(); cx.setLineDash([]);
+        cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; const txt = `aquí la call ya gana +${Math.round(OP.meta * 100)} % · ${dinero(pMeta)}`; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, Y(pMeta) - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, Y(pMeta) - 5); }
     }
     cx.restore();
   }
@@ -360,19 +370,19 @@ function pinta(){
     cx.fillStyle = sube ? "#2ebd85" : "#f6465d"; cx.fillRect(W - der + 2, Y(G.precio) - 9, der - 4, 18); cx.fillStyle = "#06101f"; cx.textAlign = "left"; cx.font = "600 11px -apple-system,Segoe UI,sans-serif"; cx.fillText(dinero(G.precio), W - der + 6, Y(G.precio) + 4); }
 }
 // ----- precio en vivo (Finnhub) -----
-async function cotiza(clave){
+async function cotiza(clave, callado){
   try { const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=AMZN&token=${encodeURIComponent(clave)}`); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "clave" : "red");
     const q = await r.json(), hoy = minutoNY(new Date()), tq = q.t ? minutoNY(new Date(q.t * 1000)) : null, deHoy = tq && tq.fecha === hoy.fecha;
     if (!$("mAyer").value) { const a = deHoy ? q.pc : q.c; if (a > 0) G.ayer = a; }               // antes de abrir, el último cierre es el de ayer
     if (deHoy && q.o > 0 && hoy.m >= 1 && !hoy.finde) { ancla(q.o, true, hoy.fecha); const completa = G.serie.length && G.serie.find(s => s.m >= 0) && G.serie.find(s => s.m >= 0).m <= 5;
       if (!completa && q.h > 0 && q.l > 0) { G.alto = Math.max(G.alto || q.h, q.h); G.bajo = Math.min(G.bajo || q.l, q.l); } }
     if (q.c > 0 && deHoy) precioNuevo(q.c, new Date(q.t * 1000)); else pinta(); return true;
-  } catch(e){ aviso(e.message === "clave" ? "Finnhub no acepta esa clave. Revísala." : "Esta ventana no deja salir a internet. Abre el archivo en Chrome o Safari (doble clic desde la carpeta de Descargas), no en la vista previa de Claude."); return e.message !== "clave"; }
+  } catch(e){ if (callado) return true; aviso(e.message === "clave" ? "Finnhub no acepta esa clave. Revísala." : "Esta ventana no deja salir a internet. Abre el archivo en Chrome o Safari (doble clic desde la carpeta de Descargas), no en la vista previa de Claude."); return e.message !== "clave"; }
 }
 function conecta(){
   const clave = $("clave").value.trim(); if (!clave) { aviso("Pega tu clave de Finnhub para ver el precio en vivo."); return; }
   if (!/^[A-Za-z0-9_]{20,80}$/.test(clave)) { aviso("Eso no parece la clave completa. En el panel de Finnhub usa el botón de copiar que está junto a la clave: si la seleccionas con el ratón se copian los puntos."); estado("clave incompleta", "var(--rojo)"); return; }
-  guarda.set("mapa_clave", clave); G.demo = null; clearInterval(G.reloj); aviso(""); if (G.ws) { try { G.ws.onclose = null; G.ws.close(); } catch(e){} }
+  guarda.set("mapa_clave", clave); G.demo = null; G.sondeo = false; clearInterval(G.tSondeo); clearInterval(G.reloj); aviso(""); if (G.ws) { try { G.ws.onclose = null; G.ws.close(); } catch(e){} }
   G.vix = ESTADO.vix; if (!$("mAyer").value) G.ayer = ESTADO.ayer; if (!$("mSigma").value) G.sigma = ESTADO.sigma;
   const t = minutoNY(new Date()); if (G.fecha !== t.fecha) { G.fecha = t.fecha; G.ancla = null; G.alto = G.bajo = null; try { G.serie = JSON.parse(guarda.get("mapa_serie_" + t.fecha) || "[]"); } catch(e){ G.serie = []; }
     for (const s of G.serie) if (s.m >= 0) { G.alto = Math.max(G.alto || s.p, s.p); G.bajo = Math.min(G.bajo || s.p, s.p); }
@@ -380,9 +390,11 @@ function conecta(){
   estado("conectando…", "var(--ambar)");
   cotiza(clave).then(ok => { if (!ok) { estado("clave no válida", "var(--rojo)"); return; }
     const ws = G.ws = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(clave)}`);
-    ws.onopen = () => { ws.send(JSON.stringify({type: "subscribe", symbol: "AMZN"})); estado("en vivo", "var(--verde)"); };
+    ws.onopen = () => { G.tAbierto = Date.now(); ws.send(JSON.stringify({type: "subscribe", symbol: "AMZN"})); estado("en vivo", "var(--verde)"); };
     ws.onmessage = ev => { try { const j = JSON.parse(ev.data); if (j.type === "trade" && j.data && j.data.length) { const u = j.data[j.data.length - 1]; precioNuevo(u.p, new Date(u.t)); } } catch(e){} };
-    ws.onclose = () => { estado("reconectando…", "var(--ambar)"); setTimeout(() => { if (G.ws === ws && !G.demo) conecta(); }, 4000); };
+    ws.onclose = () => { if (G.ws !== ws || G.demo) return; if (G.tAbierto && Date.now() - G.tAbierto > 600000) G.cortes = 0; G.tAbierto = 0; G.cortes = (G.cortes || 0) + 1;
+      if (G.cortes >= 2) { G.sondeo = true; estado("en vivo · cada 6 s", "var(--verde)"); clearInterval(G.tSondeo); G.tSondeo = setInterval(() => { if (!G.demo && G.sondeo) cotiza(clave, true); }, 6000); cotiza(clave, true); return; }
+      estado("reconectando…", "var(--ambar)"); setTimeout(() => { if (G.ws === ws && !G.demo) conecta(); }, 4000); };
     ws.onerror = () => { try { ws.close(); } catch(e){} };
   });
 }
