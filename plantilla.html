@@ -344,7 +344,7 @@ function opcion(S){
   const res = ESTADO.resultados || [], pub = G.demo ? null : res.find(x => x >= t.fecha), reac = pub ? habilDespues(pub) : null, reaccion = reac && reac <= venc ? reac : null;
   const clave = [tipo, K, prima.toFixed(fabrica ? 1 : 4), venc, t.fecha, Math.floor(Math.max(t.m, -1) / 5), Math.round(G.precio * (fabrica ? 2 : 10)), G.sigma, S.gv, reaccion].join("|");
   if (OP.clave !== clave) { OP.clave = clave; OP.prima = prima; OP.res = simulaOpcion(DIARIO, {tipo, K, prima, S0: G.precio, sigma: G.sigma, grupo: S.gv, hoy: t.fecha, venc, frac, reaccion}); }
-  prima = OP.prima; OP.meta = tipo === "C" ? meta : null; const R = OP.res; if (R.error) return fuera(R.error); if (R.caminos.length < 50) return fuera("No hay historia suficiente para ese plazo.");
+  prima = OP.prima; OP.meta = tipo === "C" ? meta : null; OP.rotulo = `Call ${K} · vence ${dia(venc)}`; const R = OP.res; if (R.error) return fuera(R.error); if (R.caminos.length < 50) return fuera("No hay historia suficiente para ese plazo.");
   const C = R.caminos, be = tipo === "C" ? K + prima : K - prima, fin = regla(C, null, null), mia = regla(C, meta, stop), tq = toque(C, meta), algun = toque(C, 0.0001).p;
   $("oTitulo").textContent = `La opción · ${tipo === "C" ? "Call" : "Put"} ${K} · vence ${dia(venc)}`;
   $("gOpcion").innerHTML = `<b>${Math.round(tq.p * 100)} de cada 100</b> veces llegó a <b>${sg(meta)}</b> antes de vencer`;
@@ -420,7 +420,7 @@ function pinta(){
       ZONAS.forEach(([a, b, col, op, p], i) => { const x = W - der - 5, y = ys[i] + 5; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(p + " %", x, y); cx.fillStyle = i === 2 ? "#dbe6fb" : col; cx.fillText(p + " %", x, y); });
     }
     if (pMeta) { cx.setLineDash([5, 4]); cx.lineWidth = 1.5; cx.strokeStyle = "#ffd166"; cx.beginPath(); cx.moveTo(izq, Y(pMeta)); cx.lineTo(W - der, Y(pMeta)); cx.stroke(); cx.setLineDash([]);
-      cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; const txt = `aquí la call ya gana +${Math.round(OP.meta * 100)} % · ${dinero(pMeta)}`; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, Y(pMeta) - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, Y(pMeta) - 5); }
+      cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; const txt = `${OP.rotulo}: comprada ahora, gana +${Math.round(OP.meta * 100)} % en ${dinero(pMeta)}`; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, Y(pMeta) - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, Y(pMeta) - 5); }
     cx.restore();
   }
   if (G.serie.length) { cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.lineJoin = "round"; cx.beginPath(); G.serie.forEach((q, i) => i ? cx.lineTo(X(q.m), Y(q.p)) : cx.moveTo(X(q.m), Y(q.p))); cx.stroke();
