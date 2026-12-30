@@ -52,28 +52,43 @@ def opcion_de(tk, hoy, S, vivo):
         v = vol_impl(p, S, K, T) if p > 0 else None
         if v and 0.08 < v < 1.5: fil.append([K, round(v, 4)])
     return dict(venc=venc, S=round(S, 2), vivo=vivo, strikes=fil) if len(fil) >= 3 else None
+def busca(b, z): return sum(z > x for x in b)
+def prob_fijos(m, z):
+    t = MAPA["tabla_fijos"][min(len(MAPA["ms"]) - 1, m // MAPA["paso"])]; return t["p"][busca(t["b"], z)] if t["b"] else t["p"][0]
 def califica(tk, fechas, cierres, vx, pub, previa):
-    """El mapa se califica solo: para cada sesión terminada, ¿cayó el cierre dentro de las franjas que el mapa daba al abrir y a las 12:00?"""
+    """El mapa se califica solo: para cada sesión terminada, ¿cayó el cierre dentro de las franjas que el mapa daba al abrir y a las 12:00?
+    ¿Acertó el camino más probable de las 10:00 y de las 12:00 dónde terminaba el día? ¿Y el 'cierra en verde' cuando la apertura lo decía claro?"""
     b = tk.history(period="60d", interval="5m", auto_adjust=False); b.index = b.index.tz_convert("America/New_York")
     ya = {x["f"]: x for x in previa}; idx = {f: i for i, f in enumerate(fechas)}; r = [0.0] + [math.log(cierres[i] / cierres[i - 1]) for i in range(1, len(cierres))]
     for f, d in b.groupby(b.index.strftime("%Y-%m-%d")):
         i = idx.get(f)
-        if f in ya or i is None or i < 25 or len(d) < 76: continue
-        v = r[i - 20:i]; m = sum(v) / 20; sd = math.sqrt(sum((x - m) ** 2 for x in v) / 19); x = vx.get(fechas[i - 1])
-        se = sd * (MAPA["factor_vix"][grupo_vix(x, sd)] if x else 1) * (MAPA["factor_resultados"] if fechas[i - 1] in pub else 1)
-        p0 = float(d["Open"].iloc[0]); c = float(cierres[i]); z0 = math.log(c / p0) / se; q = MAPA["cono"][0]["q"][-1]
-        am = d[d.index.strftime("%H:%M") < "12:00"]; pm = float(am["Close"].iloc[-1]); serie = [p0] + [float(y) for y in am["Close"]]
+        if i is None or i < 25 or len(d) < 76: continue
+        v = r[i - 20:i]; m = sum(v) / 20; sd = math.sqrt(sum((x - m) ** 2 for x in v) / 19); x = vx.get(fechas[i - 1]); reac = fechas[i - 1] in pub
+        se = sd * (MAPA["factor_vix"][grupo_vix(x, sd)] if x else 1) * (MAPA["factor_resultados"] if reac else 1)
+        p0 = float(d["Open"].iloc[0]); c = float(cierres[i]); z0 = math.log(c / p0) / se; q = MAPA["cono"][0]["q"][-1]; hm = d.index.strftime("%H:%M")
+        am = d[hm < "12:00"]; pm = float(am["Close"].iloc[-1]); serie = [p0] + [float(y) for y in am["Close"]]
         mi = MAPA["ms"].index(150); rango = math.log(max(serie) / min(serie)) / se; bo = MAPA["bordes_rango"][mi]; mu = MAPA["mult"][mi][0 if rango < bo[0] else 1 if rango < bo[1] else 2]
         zm = math.log(c / pm) / se; qm = [y * mu for y in MAPA["cono"][mi]["q"][-1]]
         dentro = lambda z, qq: [int(qq[2] < z < qq[4]), int(qq[1] < z < qq[5]), int(qq[0] < z < qq[6])]
-        ya[f] = dict(f=f, p0=round(p0, 2), c=round(c, 2), lo=round(p0 * math.exp(se * q[1]), 2), hi=round(p0 * math.exp(se * q[5]), 2), a=dentro(z0, q), d=dentro(zm, qm))
-    return [ya[k] for k in sorted(ya)]
+        fin = busca(MAPA["corte_fin"], z0); k = []
+        for hora, mm in (("10:00", 30), ("12:00", 150)):
+            pr = prob_fijos(mm, math.log(float(d[hm < hora]["Close"].iloc[-1]) / p0) / se); f3 = [sum(pr[j::3]) for j in range(3)]; k.append(int(f3.index(max(f3)) == fin))
+        pv = MAPA["verde"]["p"][busca(MAPA["verde"]["b"], math.log(p0 / cierres[i - 1]) / sd)]; ve = None if 0.4 < pv < 0.6 else int((pv > 0.5) == (c > cierres[i - 1]))
+        ya[f] = dict(f=f, p0=round(p0, 2), c=round(c, 2), lo=round(p0 * math.exp(se * q[1]), 2), hi=round(p0 * math.exp(se * q[5]), 2), a=dentro(z0, q), d=dentro(zm, qm), k=k, v=ve, fin=fin)
+    return [ya[x] for x in sorted(ya)]
+def hoy_de(tk, hoy):
+    """Las velas de 5 minutos de la sesión de hoy, para que la página muestre el recorrido aunque se abra tarde."""
+    b = tk.history(period="1d", interval="5m", auto_adjust=False)
+    if not len(b): return None
+    b.index = b.index.tz_convert("America/New_York"); b = b[b.index.strftime("%Y-%m-%d") == hoy.isoformat()]; b = b[(b.index.strftime("%H:%M") >= "09:30") & (b.index.strftime("%H:%M") < "16:00")]
+    if not len(b): return None
+    return dict(fecha=hoy.isoformat(), p0=round(float(b["Open"].iloc[0]), 2), p=[[min(389, (t.hour * 60 + t.minute - 570) + 4), round(float(c), 2)] for t, c in zip(b.index, b["Close"])])
 dj = None; est = {}
 if len(sys.argv) > 5:
     dix, vix = open(sys.argv[1]).read(), open(sys.argv[2]).read(); sigma, ayer, fecha = float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]; vx = vix_dic(vix)
     if len(sys.argv) > 6:
         f = [x for x in csv.DictReader(open(sys.argv[6]))]; dj = diario_de([x["date"] for x in f], [float(x["close"]) for x in f], vx, set(PUB["fechas"]))
-    if os.path.exists("estado.json"): est = {k: v for k, v in json.load(open("estado.json")).items() if k in ("opcion", "calif")}
+    if os.path.exists("estado.json"): est = {k: v for k, v in json.load(open("estado.json")).items() if k in ("opcion", "calif", "hoy")}
 else:
     import yfinance as yf
     tk = yf.Ticker("AMZN"); ny = datetime.now(ZoneInfo("America/New_York")); hoy = ny.date(); minuto = ny.hour * 60 + ny.minute
@@ -106,14 +121,19 @@ else:
     try:
         cal = califica(tk, fs, cs, vx, pub, json.load(open("calificacion.json")) if os.path.exists("calificacion.json") else [])
         json.dump(cal, open("calificacion.json", "w"), separators=(",", ":"))
-        est["calif"] = dict(n=len(cal), desde=cal[0]["f"], hasta=cal[-1]["f"], a=[sum(x["a"][k] for x in cal) for k in range(3)], d=[sum(x["d"][k] for x in cal) for k in range(3)], ult=cal[-1]) if cal else None
+        ck = [x for x in cal if "k" in x]; cv = [x for x in ck if x.get("v") is not None]
+        est["calif"] = dict(n=len(cal), desde=cal[0]["f"], hasta=cal[-1]["f"], a=[sum(x["a"][k] for x in cal) for k in range(3)], d=[sum(x["d"][k] for x in cal) for k in range(3)], ult=cal[-1],
+                            nk=len(ck), k=[sum(x["k"][j] for x in ck) for j in range(2)], nv=len(cv), v=sum(x["v"] for x in cv)) if cal else None
         print("calificación:", est["calif"])
     except Exception as e: est["calif"] = previo.get("calif"); print("calificación no hecha:", e)
+if len(sys.argv) <= 5:
+    try: est["hoy"] = hoy_de(tk, hoy) if en_sesion or minuto >= 16 * 60 else None
+    except Exception as e: print("velas de hoy no leídas:", e)
 if not (0.003 < sigma < 0.15): sys.exit("σ fuera de rango: no se toca la página")
 est.update(sigma=round(sigma, 5), ayer=round(ayer, 2), fecha=fecha, resultados=[x for x in PUB["fechas"] if x >= (date.fromisoformat(fecha) - timedelta(days=7)).isoformat()])
 if vx: est["vix"] = max((d, v) for d, v in vx.items() if d <= fecha)[1]
 try: est["gamma"] = gamma_de(dix, fecha)
 except Exception as e: print("gamma no leída:", e)
 if dj: json.dump(dj, open("diario.json", "w"), separators=(",", ":")); print("diario", dj["desde"], "→", dj["hasta"], len(dj["r"]), "días")
-json.dump(est, open("estado.json", "w")); print({k: v for k, v in est.items() if k != "opcion"})
+json.dump(est, open("estado.json", "w")); print({k: v for k, v in est.items() if k not in ("opcion", "hoy")}, "velas de hoy:", est.get("hoy") and len(est["hoy"]["p"]))
 subprocess.check_call([sys.executable, "construye.py", "estado.json"])

@@ -36,10 +36,39 @@ caminos = []
 for k in range(5):
     i = np.where(ent & ~reac & (vg == k))[0]; i = i[np.argsort(X[i, -1])]; el = i[np.round(np.linspace(0, len(i) - 1, 26)[1:-1]).astype(int)]
     caminos.append([np.diff(np.round(X[j] * 500).astype(int), prepend=0).tolist() for j in el])
+# --- caminos fijos del día: 9 clases según cómo va a media sesión (12:45) y dónde termina; cada una con un día real que la representa
+MID = 195; base = ent & ~reac
+am = np.quantile(X[base, MID], [1 / 3, 2 / 3]); ac = np.quantile(X[base, -1], [1 / 3, 2 / 3])
+clase = np.searchsorted(am, X[:, MID]) * 3 + np.searchsorted(ac, X[:, -1])                        # 0..8  (mañana × cierre)
+N1 = ["Baja por la mañana", "Mañana plana", "Sube por la mañana"]; N2 = ["termina abajo", "termina plano", "termina arriba"]
+previo = np.array([(clase[base] == k).mean() for k in range(9)]); fijos = []
+for k in range(9):
+    i = np.where(base & (clase == k))[0]; mu = X[i].mean(0); j = i[np.argmin(((X[i][:, ::5] - mu[::5]) ** 2).sum(1))]
+    fijos.append(dict(nombre=f"{N1[k // 3]} y {N2[k % 3]}", man=k // 3, fin=k % 3, peso=round(float(previo[k]), 4), camino=np.diff(np.round(X[j] * 500).astype(int), prepend=0).tolist()))
+BZ = 9; tab = []
+for m in ms:
+    if m == 0: tab.append(dict(b=[], p=[np.round(previo, 4).tolist()])); continue
+    b = np.quantile(X[base, m], np.linspace(0, 1, BZ + 1)[1:-1]); g = np.searchsorted(b, X[:, m]); fil = []
+    for q in range(BZ):
+        c = np.bincount(clase[base & (g == q)], minlength=9) + 2 * previo; fil.append(np.round(c / c.sum(), 4).tolist())
+    tab.append(dict(b=np.round(b, 3).tolist(), p=fil))
+gz = np.log(M[:, 0] / ay.values) / sig.values; bg = [-1.5, -0.75, -0.3, 0.3, 0.75, 1.5]; gg = np.searchsorted(bg, gz); cv = M[:, -1] > ay.values
+verde = dict(b=bg, p=[round(float(cv[ent & (gg == q)].mean()), 3) for q in range(7)], n=[int((ent & (gg == q)).sum()) for q in range(7)])
+sube_reac = round(float((X[ent & reac, -1] > 0).mean()), 3)
+print("clases:", [(c["nombre"], c["peso"]) for c in fijos]); print("verde frente a ayer según brecha:", verde, "· sube desde la apertura en día de reacción:", sube_reac, int((ent & reac).sum()))
+def prob_clases(m, z, zmid=None):
+    mi = min(len(ms) - 1, m // PASO); t = tab[mi]; p = np.array(t["p"][int(np.searchsorted(t["b"], z))] if t["b"] else t["p"][0])
+    if zmid is not None and m >= MID: p = p * (np.arange(9) // 3 == int(np.searchsorted(am, zmid))); p = p / p.sum() if p.sum() > 0 else np.eye(9)[int(np.searchsorted(am, zmid)) * 3 + 1]
+    return p
+if HASTA != "9999":
+    fu = ok & (f >= HASTA) & ~reac; idx = np.where(fu)[0]; print("comprobación de los caminos fijos fuera de muestra:", len(idx), "días")
+    for m in (0, 30, 90, 150, 195, 240, 300, 345):
+        P = np.array([prob_clases(m, X[i, m], X[i, MID]) for i in idx]); top = P.argmax(1); fin3 = np.array([[p[k::3].sum() for k in range(3)] for p in P]); t3 = fin3.argmax(1)
+        print(f"  min {m:3d} ({9 + (m + 30) // 60}:{(m + 30) % 60:02d}): camino más probable acierta {100*(top == clase[idx]).mean():4.1f}% (decía {100*P.max(1).mean():4.1f}%) · dónde termina (abajo/plano/arriba) acierta {100*(t3 == clase[idx] % 3).mean():4.1f}% (decía {100*fin3.max(1).mean():4.1f}%)")
 # día de muestra para la demostración (uno corriente)
 i = np.where(ent)[0][-200:]; cand = i[np.argsort(np.abs(oc[i] - 0.6))[:1]][0]
 out = dict(v=3, hasta=str(f[ent][-1].date()), dias=int(ent.sum()), q=Q, paso=PASO, ms=ms, cono=cono, bordes_rango=bordes_r, mult=mult,
-           factor_resultados=f_res, caminos=caminos, escala_caminos=500, bordes_vix=np.round(bv, 3).tolist(), factor_vix=np.round(fv, 3).tolist(),
+           factor_resultados=f_res, fijos=fijos, tabla_fijos=tab, corte_man=np.round(am, 3).tolist(), corte_fin=np.round(ac, 3).tolist(), min_man=MID, verde=verde, sube_reaccion=sube_reac, caminos=caminos, escala_caminos=500, bordes_vix=np.round(bv, 3).tolist(), factor_vix=np.round(fv, 3).tolist(),
            muestra=dict(f=str(f[cand].date()), ayer=round(float(ay.iloc[cand]), 2), sigma=round(float(sig.iloc[cand]), 5), vix=float(vix.iloc[cand]), p=np.round(M[cand], 2).tolist()))
 json.dump(out, open(SAL, "w"), separators=(",", ":")); print("días", int(ent.sum()), "→", out["hasta"], "·", os.path.getsize(SAL) // 1024, "KB", "· factor VIX", out["factor_vix"])
 print("multiplicadores por lo agitado (min 30, 120, 240, 330):", [mult[ms.index(m)] for m in (30, 120, 240, 330)])

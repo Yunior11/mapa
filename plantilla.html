@@ -34,7 +34,7 @@ button.primario{background:var(--acento);border-color:var(--acento);color:#06101
 .nota{font-size:12px;color:var(--tenue)}
 #aviso{display:none;background:#3a2c07;color:#ffd97a;padding:6px 14px;font-size:12px;border-bottom:1px solid #5a4410}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
-td,th{padding:3px 0;text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left;color:var(--tenue)}th{font-weight:500;color:var(--tenue);font-size:11px}
+td,th{padding:3px 0 3px 10px;text-align:right;white-space:nowrap}td:first-child,th:first-child{padding-left:0}td:first-child,th:first-child{text-align:left;color:var(--tenue)}th{font-weight:500;color:var(--tenue);font-size:11px}
 .barra{display:inline-block;height:8px;border-radius:2px;vertical-align:middle;margin-right:6px}
 .gordo{font-size:19px;line-height:1.3;font-weight:600}.gordo b{font-weight:750;font-variant-numeric:tabular-nums}
 .alerta{color:#ffd97a;font-size:12px;margin-top:6px}.alerta:empty{display:none}
@@ -57,11 +57,16 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
   <div id="lienzo"><canvas id="c"></canvas></div>
   <aside>
     <div class="bloque">
-      <div class="etq" id="tituloAhora">El precio, de aquí al cierre</div>
-      <div class="gordo" id="gPrecio">Esperando precio…</div>
-      <table id="zonas" style="margin-top:8px;font-size:14px"></table>
-      <div class="nota" id="gPrecio2"></div>
+      <div class="etq" id="tNorte">Norte de hoy</div>
+      <div class="gordo" id="gNorte">—</div>
+      <div class="nota" id="nNorte"></div>
       <div class="alerta" id="avisoRes"></div>
+    </div>
+    <div class="bloque">
+      <div class="etq" id="tCamino">Camino más probable</div>
+      <div class="gordo" id="gCamino">—</div>
+      <table id="tCaminos" style="margin-top:8px"></table>
+      <div class="nota" id="nCamino"></div>
     </div>
     <div class="bloque">
       <div class="etq" id="oTitulo">La opción</div>
@@ -77,6 +82,13 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
       </details>
     </div>
     <details class="bloque" id="dDet"><summary>Ver detalle</summary>
+      <div class="sub">
+      <div class="etq" id="tituloAhora">El precio, de aquí al cierre</div>
+      <div class="gordo" id="gPrecio">Esperando precio…</div>
+      <table id="zonas" style="margin-top:8px;font-size:14px"></table>
+      <div class="nota" id="gPrecio2"></div>
+        <label class="nota" style="display:block;margin-top:8px;cursor:pointer"><input type="checkbox" id="verZonas" style="width:auto;margin-right:6px">Ver estas zonas en el gráfico en lugar de los caminos fijos</label>
+      </div>
       <div class="sub">
         <div class="etq">La opción · cada ganancia</div>
         <div class="frase" id="oRes" style="font-size:13px"></div>
@@ -129,7 +141,7 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
       <div class="dos"><input id="mAyer" inputmode="decimal" placeholder="cierre de ayer"><input id="mSigma" inputmode="decimal" placeholder="día normal %"></div>
       <p class="nota">Estos dos se rellenan solos; cámbialos solo si ves un dato equivocado.</p>
     </details>
-    <p class="nota">Las franjas de color dicen dónde acaba el precio y cuántas veces. Las líneas finas son días reales de Amazon parecidos a hoy: caminos posibles, no el camino. Todo son frecuencias medidas en el pasado. No es una recomendación.</p>
+    <p class="nota">Los caminos son días reales de Amazon, uno por cada forma de día; se fijan en la apertura y no se mueven. El más grueso es al que más se parece el día hasta ahora. Todo son frecuencias medidas en el pasado. No es una recomendación.</p>
   </aside>
 </main>
 <script>
@@ -167,6 +179,15 @@ function factorVix(mapa, vix, sigma){ const i = grupoVix(mapa, vix, sigma); retu
 function habilAntes(f){ const d = new Date(f + "T12:00:00Z"); do d.setUTCDate(d.getUTCDate() - 1); while (!(d.getUTCDay() % 6)); return d.toISOString().slice(0, 10); }
 function habilDespues(f){ const d = new Date(f + "T12:00:00Z"); do d.setUTCDate(d.getUTCDate() + 1); while (!(d.getUTCDay() % 6)); return d.toISOString().slice(0, 10); }
 function tercerViernes(desde, minimo){ const d = new Date(desde + "T12:00:00Z"); for (let k = 0; k < 4; k++) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1, 12)); x.setUTCDate(1 + ((5 - x.getUTCDay() + 7) % 7) + 14); if ((x - d) / 864e5 >= minimo) return x.toISOString().slice(0, 10); } }
+function busca(b, z){ let i = 0; while (i < b.length && z > b[i]) i++; return i; }
+// probabilidad de cada uno de los 9 caminos fijos, vista desde el minuto m con el precio en z (días normales desde la apertura); zman: dónde iba a las 12:45, si ya pasó
+function probFijos(mapa, m, z, zman){
+  const mi = Math.min(mapa.ms.length - 1, Math.floor(Math.max(0, m) / mapa.paso)), t = mapa.tabla_fijos[mi]; let p = (t.b.length ? t.p[busca(t.b, z)] : t.p[0]).slice();
+  if (zman != null && m >= mapa.min_man) { const L = busca(mapa.corte_man, zman); p = p.map((x, k) => Math.floor(k / 3) === L ? x : 0); const s = p.reduce((a, b) => a + b, 0); p = s > 0 ? p.map(x => x / s) : p.map((x, k) => k === L * 3 + 1 ? 1 : 0); }
+  return p;
+}
+const _fij = [];
+function fijosDe(mapa){ if (!_fij.length) for (const c of mapa.fijos) { const o = new Float32Array(c.camino.length); let s = 0; for (let i = 0; i < o.length; i++) { s += c.camino[i]; o[i] = s / mapa.escala_caminos; } _fij.push(o); } return _fij; }
 const _cam = new Map();
 function caminosDe(mapa, g){ if (!mapa.caminos) return []; g = g == null ? 2 : g; if (!_cam.has(g)) _cam.set(g, mapa.caminos[g].map(c => { const o = new Float32Array(c.length); let s = 0; for (let i = 0; i < c.length; i++) { s += c[i]; o[i] = s / mapa.escala_caminos; } return o; })); return _cam.get(g); }
 function minutoNY(d){
@@ -204,7 +225,7 @@ function simulaOpcion(diario, o){
 function toque(caminos, meta){ let k = 0; const dias = []; for (const c of caminos) { const i = c.findIndex(v => v >= meta); if (i >= 0) { k++; dias.push(i + 1); } } dias.sort((a, b) => a - b); return {p: k / caminos.length, dia: dias.length ? dias[Math.floor(dias.length / 2)] : null}; }
 function regla(caminos, meta, stop){ let gana = 0, suma = 0, peor = 0; for (const c of caminos) { let v = c[c.length - 1]; for (let j = 0; j < c.length; j++) if ((meta != null && c[j] >= meta) || (stop != null && c[j] <= stop)) { v = c[j]; break; } if (v > 0) gana++; suma += v; peor = Math.min(peor, v); } return {gana: gana / caminos.length, medio: suma / caminos.length, peor}; }
 // ===== fin del cálculo =====
-if (typeof module !== "undefined") module.exports = {grupoVix, habilAntes, habilDespues, tercerViernes, caminosDe, bsPrecio, volImplicita, diasHabiles, simulaOpcion, toque, regla, conoDesde, enMinuto, probDebajo, grupoAgitado, factorVix, minutoNY, horaDe};
+if (typeof module !== "undefined") module.exports = {busca, probFijos, fijosDe, grupoVix, habilAntes, habilDespues, tercerViernes, caminosDe, bsPrecio, volImplicita, diasHabiles, simulaOpcion, toque, regla, conoDesde, enMinuto, probDebajo, grupoAgitado, factorVix, minutoNY, horaDe};
 if (typeof document !== "undefined") (function(){
 const $ = id => document.getElementById(id), cv = $("c"), cx = cv.getContext("2d");
 const G = {precio: null, ayer: ESTADO.ayer, sigma: ESTADO.sigma, vix: ESTADO.vix, serie: [], demo: null, ws: null, fecha: "", ancla: null, alto: null, bajo: null};
@@ -222,10 +243,17 @@ function anota(m, p){
 }
 // El ancla es el precio de apertura: ahí se fija el abanico del día. Antes de abrir es provisional (el precio de pre mercado).
 function ancla(p0, firme, fecha){ if (!(p0 > 0)) return; G.ancla = {p0, firme, fecha}; if (firme && !G.demo) guarda.set("mapa_ancla", JSON.stringify(G.ancla)); }
+function rellena(){            // mete en el gráfico el recorrido de hoy que guardó la tarea, si a esta página le falta
+  const hy = ESTADO.hoy; if (G.demo || !hy || hy.fecha !== G.fecha || !hy.p || !hy.p.length) return;
+  const primero = G.serie.find(s => s.m >= 0), tope = primero ? primero.m : 1e9, falta = hy.p.filter(x => x[0] < tope - 3).map(x => ({m: x[0], p: x[1]})); if (!falta.length) return;
+  G.serie = G.serie.filter(s => s.m < 0).concat([{m: 0, p: hy.p0}], falta, G.serie.filter(s => s.m >= 0)).sort((a, b) => a.m - b.m).filter((s, i, a) => !i || s.m !== a[i - 1].m);
+  for (const s of G.serie) if (s.m >= 0) { G.alto = Math.max(G.alto || s.p, s.p); G.bajo = Math.min(G.bajo || s.p, s.p); }
+  if (!(G.ancla && G.ancla.firme && G.ancla.fecha === G.fecha)) ancla(hy.p0, true, G.fecha);
+}
 function precioNuevo(p, cuando){
   if (!(p > 0)) return; const t = G.demo ? ahora() : minutoNY(cuando || new Date());
-  if (!G.demo && t.fecha !== G.fecha) { G.fecha = t.fecha; G.serie = []; G.ancla = null; G.alto = G.bajo = null; }
-  G.precio = p; if (t.m >= -120 && t.m < 390) anota(t.m, p);
+  if (!G.demo && t.fecha !== G.fecha) { G.fecha = t.fecha; G.serie = []; G.ancla = null; G.alto = G.bajo = null; G.relleno = false; }
+  G.precio = p; if (t.m >= -120 && t.m < 390) anota(t.m, p); if (!G.relleno && !G.demo && t.m > 8) { G.relleno = true; rellena(); }
   if (!G.demo && !(G.ancla && G.ancla.firme && G.ancla.fecha === t.fecha)) { if (t.m < 0) ancla(p, false, t.fecha); else if (!G.ancla || G.ancla.pre) ancla(p, false, t.fecha); }
   if (G.ancla && t.m < 0) G.ancla.pre = true; else if (G.ancla) G.ancla.pre = false;
   pinta();
@@ -237,7 +265,10 @@ function situacion(){
   const desde = abierto ? G.precio : G.ancla.p0, m = abierto ? t.m : 0;
   const rango = abierto && G.alto > 0 && G.bajo > 0 ? Math.log(Math.max(G.alto, G.precio) / Math.min(G.bajo, G.precio)) / se : null, ag = abierto ? grupoAgitado(MAPA, m, rango) : {g: 1, mult: 1};
   const cono = conoDesde(MAPA, m, ag.mult), P = d => desde * Math.exp(se * d);
-  return {t, k, kr, reaccion, gv: grupoVix(MAPA, G.vix, G.sigma), se, abierto, antes, cerrado: !abierto && !antes, desde, m, ag, cono, P, apertura: conoDesde(MAPA, 0, 1), P0: d => G.ancla.p0 * Math.exp(se * d),
+  const p0 = G.ancla.p0, mF = t.finde || t.m >= 389 ? 389 : Math.max(0, t.m), zF = !t.finde && t.m >= 0 ? Math.log(G.precio / p0) / se : 0;
+  let zman = null; if (mF >= MAPA.min_man) { let mejor = null; for (const s of G.serie) if (Math.abs(s.m - MAPA.min_man) <= 4 && (!mejor || Math.abs(s.m - MAPA.min_man) < Math.abs(mejor.m - MAPA.min_man))) mejor = s; if (mejor) zman = Math.log(mejor.p / p0) / se; }
+  const pf0 = MAPA.tabla_fijos[0].p[0], pf = antes || (t.finde) ? pf0.slice() : probFijos(MAPA, mF, zF, zman);
+  return {t, k, kr, reaccion, pf, pf0, zman, gv: grupoVix(MAPA, G.vix, G.sigma), se, abierto, antes, cerrado: !abierto && !antes, desde, m, ag, cono, P, apertura: conoDesde(MAPA, 0, 1), P0: d => G.ancla.p0 * Math.exp(se * d),
           arriba: (nivel, tt) => { const q = enMinuto(cono, tt == null ? 389 : tt); return q ? 1 - probDebajo(q, Math.log(nivel / desde) / se) : null; }};
 }
 // ----- panel -----
@@ -248,9 +279,22 @@ function panel(S){
   $("vAyer").textContent = dinero(G.ayer); $("vSigma").textContent = G.sigma ? `${(G.sigma * 100).toFixed(2)} % · ${dinero(G.precio ? G.precio * G.sigma : null)} $` : "—";
   $("historia").textContent = `${MAPA.dias.toLocaleString("es")} días de AMZN, minuto a minuto, hasta ${MAPA.hasta}`;
   $("vAp").textContent = G.ancla ? dinero(G.ancla.p0) + (G.ancla.firme ? "" : t.m < 0 ? " (provisional)" : " (aproximada)") : "—";
-  if (!S.cono) { $("gPrecio").textContent = "Esperando precio…"; $("gPrecio2").textContent = ""; $("zonas").innerHTML = ""; $("frase").textContent = ""; $("horas").innerHTML = $("escalera").innerHTML = ""; for (const id of ["pArriba", "pAbajo", "cDir", "cVix", "cGamma", "cDia", "cAncho", "cRes"]) $(id).textContent = "—"; return; }
+  if (!S.cono) { $("gNorte").textContent = "Esperando precio…"; $("nNorte").textContent = ""; $("gCamino").textContent = "—"; $("tCaminos").innerHTML = ""; $("nCamino").textContent = ""; $("gPrecio").textContent = "—"; $("gPrecio2").textContent = ""; $("zonas").innerHTML = ""; $("frase").textContent = ""; $("horas").innerHTML = $("escalera").innerHTML = ""; for (const id of ["pArriba", "pAbajo", "cDir", "cVix", "cGamma", "cDia", "cAncho", "cRes"]) $(id).textContent = "—"; return; }
   const fin = enMinuto(S.cono, 389), R = (q, a, b) => `${dinero(S.P(q[a]))} – ${dinero(S.P(q[b]))}`, sube = 1 - probDebajo(fin, 0);
   $("tituloAhora").textContent = S.abierto ? `El precio · de ahora (${t.hora}) al cierre` : S.antes ? "El precio · hoy, de la apertura al cierre (provisional)" : "Mercado cerrado · así era el abanico al abrir";
+  // --- norte del día: fijo desde la apertura
+  const firme = G.ancla.firme || G.demo, gap = G.ayer > 0 ? Math.log(G.ancla.p0 / G.ayer) / G.sigma : null, pv = gap == null ? null : MAPA.verde.p[busca(MAPA.verde.b, gap)];
+  $("tNorte").textContent = S.antes || !firme ? "Norte de hoy · provisional hasta la apertura" : "Norte de hoy · fijado en la apertura";
+  if (S.reaccion) { const pa = 1 - MAPA.sube_reaccion; $("gNorte").innerHTML = `<span style="color:var(--rojo)">▼ Abajo</span> · <b>${pct(pa)}</b>`; $("nNorte").textContent = `Sesión después de resultados: desde la apertura Amazon bajó ${pct(pa)} de las veces (solo 34 días medidos).`; }
+  else { $("gNorte").innerHTML = `Sin norte · <b>50 / 50</b>`; $("nNorte").textContent = "Desde la apertura no hay lado con ventaja: probé 14 lecturas de antes de abrir y ninguna acertó más que una moneda."; }
+  if (pv != null) $("nNorte").textContent += ` Frente al cierre de ayer: cierra en verde ${pct(pv)} de las veces, pero eso ya está en el precio de apertura.`;
+  // --- caminos fijos
+  const orden = S.pf.map((p, k) => k).sort((a, b) => S.pf[b] - S.pf[a]), top = orden[0], COLF = ["var(--rojo)", "#9db4d6", "var(--verde)"], C = MAPA.fijos;
+  $("tCamino").textContent = S.abierto ? `Camino más probable ahora (${t.hora})` : S.antes ? "Caminos de hoy · al abrir" : "Mercado cerrado · así quedó";
+  $("gCamino").innerHTML = `<span style="color:${COLF[C[top].fin]}">${C[top].nombre}</span> · <b>${pct(S.pf[top])}</b>`;
+  $("tCaminos").innerHTML = "<tr><th>Camino</th><th>Al abrir</th><th>Ahora</th></tr>" + orden.filter(k => S.pf[k] >= 0.03 || k === top).map(k => `<tr style="${k === top ? "font-weight:650" : ""}"><td style="color:var(--texto);white-space:normal"><span class="barra" style="width:10px;height:10px;background:${COLF[C[k].fin]}"></span>${C[k].nombre}</td><td>${pct(S.pf0[k])}</td><td>${pct(S.pf[k])}</td></tr>`).join("");
+  const f3 = [0, 1, 2].map(j => S.pf[j] + S.pf[j + 3] + S.pf[j + 6]);
+  $("nCamino").textContent = `Termina arriba ${pct(f3[2])} · plano ${pct(f3[1])} · abajo ${pct(f3[0])} (frente a la apertura). Desde el precio de ahora, subir o bajar sigue parejo: ${pct(sube)} / ${pct(1 - sube)}.`;
   $("gPrecio").innerHTML = `<b>8 de cada 10</b> veces cierra entre <b>${R(fin, 1, 5)}</b>`;
   $("zonas").innerHTML = ZONAS.map(([a, b, col, op, p], i) => `<tr><td style="color:var(--texto)"><span class="barra" style="width:12px;height:12px;background:${col};opacity:${Math.min(1, op * 2.2)}"></span>${i === 0 ? "Por encima de " + dinero(S.P(fin[5])) : i === 4 ? "Por debajo de " + dinero(S.P(fin[1])) : dinero(S.P(fin[a])) + " – " + dinero(S.P(fin[b]))}</td><td><span class="barra" style="width:${p * 1.4}px;background:${col};opacity:${Math.min(1, op * 2.2)}"></span><b>${p} %</b></td></tr>`).join("");
   $("gPrecio2").textContent = `Cada franja de color del gráfico es una fila de esta tabla. Por encima o por debajo del precio de ahora sale parejo (${pct(sube)} / ${pct(1 - sube)}).`;
@@ -259,6 +303,7 @@ function panel(S){
   $("cRes").textContent = prox ? `${prox} (en ${falta} días)` : "sin fecha";
   const cf = ESTADO.calif; if (cf && cf.n) { const f = (x, e) => `${x} de ${cf.n} (${Math.round(100 * x / cf.n)} %)`;
     $("calif").innerHTML = "<tr><th>Franja</th><th>Debería</th><th>Al abrir</th><th>A las 12:00</th></tr>" + [["Mitad", "50 %"], ["8 de 10", "80 %"], ["19 de 20", "95 %"]].map((x, i) => `<tr><td>${x[0]}</td><td>${x[1]}</td><td>${f(cf.a[i])}</td><td>${f(cf.d[i])}</td></tr>`).join("");
+    if (cf.nk) $("calif").innerHTML += `<tr><td colspan="2" style="white-space:normal">Camino más probable: acertó dónde terminaba</td><td>10:00 · ${cf.k[0]} de ${cf.nk}</td><td>12:00 · ${cf.k[1]} de ${cf.nk}</td></tr>` + (cf.nv ? `<tr><td colspan="3" style="white-space:normal">"Cierra en verde o rojo frente a ayer", cuando la apertura lo decía claro</td><td>${cf.v} de ${cf.nv}</td></tr>` : "");
     $("califNota").textContent = `${cf.n} sesiones, del ${cf.desde} al ${cf.hasta}. Cada tarde se anota si el cierre cayó dentro de lo que el mapa dijo. Último día (${cf.ult.f}): dijo 8 de 10 entre ${dinero(cf.ult.lo)} y ${dinero(cf.ult.hi)}; cerró en ${dinero(cf.ult.c)} ${cf.ult.a[1] ? "✓" : "✗"}.`; }
   else { $("calif").innerHTML = ""; $("califNota").textContent = "Todavía sin sesiones calificadas."; }
   $("frase").innerHTML = `Desde <b>${dinero(S.desde)}</b>: mitad de las veces <b>${R(fin, 2, 4)}</b>.<br>8 de cada 10: <b>${R(fin, 1, 5)}</b>.<br>19 de cada 20: <b>${R(fin, 0, 6)}</b>.`;
@@ -327,10 +372,12 @@ function pinta(){
   const S = situacion(), t = S.t; panel(S); try { opcion(S); } catch(e){ $("oNota").textContent = "No se pudo calcular la opción: " + e.message; }
   const r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W * r || cv.height !== H * r) { cv.width = W * r; cv.height = H * r; }
   cx.setTransform(r, 0, 0, r, 0, 0); cx.clearRect(0, 0, W, H);
-  const chico = W < 520, fs = chico ? 12 : 11, izq = 8, der = chico ? 58 : 64, arr = 14, aba = 26, s0 = G.serie.length ? G.serie[0].m : (S.m || 0), x0 = s0 > 45 ? Math.max(0, s0 - 20) : Math.min(0, s0), x1 = 390;
+  const chico = W < 520, fs = chico ? 12 : 11, izq = 8, der = chico ? 58 : 64, arr = 14, aba = 26, s0 = G.serie.length ? G.serie[0].m : (S.m || 0), modoZ = !!G.zonas, x0 = modoZ && s0 > 45 ? Math.max(0, s0 - 20) : Math.min(0, s0), x1 = 390;
   let lo = Infinity, hi = -Infinity; const ve = x => { if (isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } };
   G.serie.forEach(q => ve(q.p)); ve(G.precio);
-  let pMeta = null; if (S.cono && S.cono.length) { const f = S.cono[S.cono.length - 1].q; ve(S.P(f[0])); ve(S.P(f[6]));
+  const FJ = S.cono ? fijosDe(MAPA) : null, pF = k => G.ancla.p0 * Math.exp(S.se * k);
+  if (FJ && !modoZ) FJ.forEach((c, k) => { if (S.pf0[k] < 0.05 && S.pf[k] < 0.03) return; if (!c.ext) { let a = 0, b = 0; for (const v of c) { if (v < a) a = v; if (v > b) b = v; } c.ext = [a, b]; } ve(pF(c.ext[0])); ve(pF(c.ext[1])); });
+  let pMeta = null; if (S.cono && S.cono.length) { const f = S.cono[S.cono.length - 1].q; if (modoZ) { ve(S.P(f[0])); ve(S.P(f[6])); }
     if (S.abierto && OP.res && !OP.res.error && OP.meta) { const p = OP.res.precioPara(OP.meta, OP.res.T0), d = Math.log(p / S.desde) / S.se; if (d > f[0] * 1.25 && d < f[6] * 1.25) { pMeta = p; ve(p); } } }
   if (G.ayer && isFinite(lo) && G.ayer > lo - (hi - lo) * 0.5 && G.ayer < hi + (hi - lo) * 0.5) ve(G.ayer);
   if (!isFinite(lo)) { cx.fillStyle = "#8b98a8"; cx.font = "14px sans-serif"; cx.fillText("Conecta el precio en vivo o abre la demostración.", 16, 40); return; }
@@ -348,7 +395,18 @@ function pinta(){
     const linea = (c, P, j) => { cx.beginPath(); c.forEach((e, i) => i ? cx.lineTo(X(e.t), Y(P(e.q[j]))) : cx.moveTo(X(e.t), Y(P(e.q[j])))); cx.stroke(); };
     const franja = (c, P, a, b, col) => { cx.fillStyle = col; cx.beginPath(); c.forEach(e => cx.lineTo(X(e.t), Y(P(e.q[b])))); for (let i = c.length - 1; i >= 0; i--) cx.lineTo(X(c[i].t), Y(P(c[i].q[a]))); cx.closePath(); cx.fill(); };
     cx.fillStyle = "#566174"; cx.beginPath(); cx.arc(X(0), Y(G.ancla.p0), 3, 0, 7); cx.fill();
-    if (S.cono.length > 1) {
+    if (!modoZ) {
+      // caminos fijos del día: nueve días reales, uno por cada forma de día, anclados en la apertura; el grosor y el brillo son su probabilidad ahora
+      const COL = ["246,70,93", "157,180,214", "46,189,133"], orden = S.pf.map((p, k) => k).sort((a, b) => S.pf[a] - S.pf[b]), top = orden[8];
+      for (const k of orden) { const p = S.pf[k], c = FJ[k], esTop = k === top; if (p < 0.004 && S.pf0[k] < 0.05) continue;
+        cx.strokeStyle = `rgba(${COL[MAPA.fijos[k].fin]},${esTop ? 1 : Math.min(0.75, 0.10 + 1.6 * p)})`; cx.lineWidth = esTop ? 3 : 0.8 + 3 * p;
+        if (esTop) { cx.shadowColor = `rgba(${COL[MAPA.fijos[k].fin]},.9)`; cx.shadowBlur = 8; }
+        cx.beginPath(); cx.moveTo(X(0), Y(G.ancla.p0)); for (let t = 1; t < 390; t++) cx.lineTo(X(t), Y(pF(c[t]))); cx.stroke(); cx.shadowBlur = 0; }
+      cx.restore(); cx.save();
+      cx.textAlign = "right"; cx.lineJoin = "round"; const ys = [];
+      for (const k of orden.slice().reverse()) { const p = S.pf[k]; if (p < 0.08 && k !== top) continue; let y = Y(pF(FJ[k][389])) + 4; if (ys.some(v => Math.abs(v - y) < fs + 4)) continue; ys.push(y);
+        cx.font = `${k === top ? 800 : 600} ${k === top ? fs + 4 : fs + 1}px -apple-system,Segoe UI,sans-serif`; const txt = pct(p); cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.9)"; cx.strokeText(txt, W - der - 5, y); cx.fillStyle = `rgb(${COL[MAPA.fijos[k].fin]})`; cx.fillText(txt, W - der - 5, y); }
+    } else if (S.cono.length > 1) {
       // zonas de color: cada una es una parte de las veces (10 / 15 / 50 / 15 / 10 %)
       for (const [a, b, col, op] of ZONAS) { cx.globalAlpha = op; franja(S.cono, S.P, a, b, col); } cx.globalAlpha = 1;
       // unos pocos caminos reales, tenues: cómo se mueve de verdad dentro de las zonas
@@ -360,9 +418,9 @@ function pinta(){
       for (let i = 1; i >= 0; i--) ys[i] = Math.min(ys[i], ys[i + 1] - sep); for (let i = 3; i < 5; i++) ys[i] = Math.max(ys[i], ys[i - 1] + sep);
       cx.font = `700 ${fs + 2}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "right"; cx.lineJoin = "round";
       ZONAS.forEach(([a, b, col, op, p], i) => { const x = W - der - 5, y = ys[i] + 5; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(p + " %", x, y); cx.fillStyle = i === 2 ? "#dbe6fb" : col; cx.fillText(p + " %", x, y); });
-      if (pMeta) { cx.setLineDash([5, 4]); cx.lineWidth = 1.5; cx.strokeStyle = "#ffd166"; cx.beginPath(); cx.moveTo(izq, Y(pMeta)); cx.lineTo(W - der, Y(pMeta)); cx.stroke(); cx.setLineDash([]);
-        cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; const txt = `aquí la call ya gana +${Math.round(OP.meta * 100)} % · ${dinero(pMeta)}`; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, Y(pMeta) - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, Y(pMeta) - 5); }
     }
+    if (pMeta) { cx.setLineDash([5, 4]); cx.lineWidth = 1.5; cx.strokeStyle = "#ffd166"; cx.beginPath(); cx.moveTo(izq, Y(pMeta)); cx.lineTo(W - der, Y(pMeta)); cx.stroke(); cx.setLineDash([]);
+      cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; const txt = `aquí la call ya gana +${Math.round(OP.meta * 100)} % · ${dinero(pMeta)}`; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, Y(pMeta) - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, Y(pMeta) - 5); }
     cx.restore();
   }
   if (G.serie.length) { cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.lineJoin = "round"; cx.beginPath(); G.serie.forEach((q, i) => i ? cx.lineTo(X(q.m), Y(q.p)) : cx.moveTo(X(q.m), Y(q.p))); cx.stroke();
@@ -398,6 +456,9 @@ function conecta(){
     ws.onerror = () => { try { ws.close(); } catch(e){} };
   });
 }
+// cada 10 minutos: lee el estado que deja la tarea (opción del mes, recorrido de hoy, calificación) sin tener que recargar la página
+setInterval(async () => { if (G.demo || location.protocol === "file:") return; try { const r = await fetch("estado.json?" + Date.now(), {cache: "no-store"}); if (!r.ok) return; const e = await r.json(); Object.assign(ESTADO, e);
+    if (!$("mSigma").value && e.sigma > 0 && minutoNY(new Date()).m < 0) G.sigma = e.sigma; if (e.vix > 0) G.vix = e.vix; G.relleno = false; OP.clave = ""; pinta(); } catch(err){} }, 600000);
 // cada minuto: repinta y, si la apertura oficial aún no está fijada, la pide
 setInterval(() => { if (G.demo) return; const t = minutoNY(new Date()), cl = guarda.get("mapa_clave");
   if (cl && G.ws && !t.finde && t.m >= 1 && t.m < 390) cotiza(cl); else pinta(); }, 30000);
@@ -414,6 +475,7 @@ function demostracion(){
 for (const id of ["oTipo", "oK", "oVenc", "oPrima", "oMeta", "oStop"]) { const v = guarda.get("mapa_" + id); if (v) $(id).value = v; $(id).oninput = $(id).onchange = () => { guarda.set("mapa_" + id, $(id).value); pinta(); }; }
 $("oFab").onclick = () => { for (const id of ["oK", "oVenc", "oPrima"]) { $(id).value = ""; guarda.set("mapa_" + id, ""); } $("oTipo").value = "C"; guarda.set("mapa_oTipo", "C"); pinta(); };
 for (const id of ["dDet", "dOp", "dCon"]) $(id).ontoggle = pinta;
+G.zonas = guarda.get("mapa_zonas") === "1"; $("verZonas").checked = G.zonas; $("verZonas").onchange = () => { G.zonas = $("verZonas").checked; guarda.set("mapa_zonas", G.zonas ? "1" : "0"); pinta(); };
 $("conectar").onclick = conecta; $("demo").onclick = demostracion; $("nivel").oninput = pinta;
 $("mAyer").onchange = () => { const x = parseFloat($("mAyer").value.replace(",", ".")); if (x > 0) { G.ayer = x; guarda.set("mapa_ayer", JSON.stringify({v: x, f: minutoNY(new Date()).fecha})); pinta(); } };
 $("mSigma").onchange = () => { const x = parseFloat($("mSigma").value.replace(",", ".")); if (x > 0) { G.sigma = x / 100; guarda.set("mapa_sigma", String(x)); pinta(); } };
