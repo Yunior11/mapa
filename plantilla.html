@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e1116">
+<title>Mapa de probabilidades · AMZN</title>
+<style>
+:root{--fondo:#0e1116;--panel:#161b22;--linea:#262d38;--texto:#e6edf3;--tenue:#8b98a8;--verde:#2ebd85;--rojo:#f6465d;--acento:#4c9aff;--ambar:#f0b429}
+*{box-sizing:border-box}
+html{height:100%}body{margin:0;height:100%;display:flex;flex-direction:column;background:var(--fondo);color:var(--texto);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;padding:10px 14px;border-bottom:1px solid var(--linea)}
+h1{font-size:16px;margin:0;font-weight:600}
+#precio{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+#cambio{font-variant-numeric:tabular-nums;font-weight:600}
+#estado{margin-left:auto;font-size:12px;color:var(--tenue);display:flex;align-items:center;gap:6px}
+#punto{width:8px;height:8px;border-radius:50%;background:var(--tenue)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;flex:1;min-height:0}
+#lienzo{position:relative;min-height:320px}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+aside{border-left:1px solid var(--linea);background:var(--panel);padding:12px 14px;overflow:auto}
+.bloque{padding:10px 0;border-bottom:1px solid var(--linea)}
+.bloque:last-child{border-bottom:0}
+.etq{font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--tenue);margin-bottom:4px}
+.grande{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.fila{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums;padding:2px 0}
+.fila span:first-child{color:var(--tenue)}
+input,button{font:inherit;color:var(--texto);background:#0e1116;border:1px solid var(--linea);border-radius:6px;padding:7px 9px}
+input{width:100%}
+button{cursor:pointer;background:#1f2733}
+button.primario{background:var(--acento);border-color:var(--acento);color:#06101f;font-weight:600}
+.dos{display:flex;gap:8px;margin-top:6px}
+.nota{font-size:12px;color:var(--tenue)}
+#aviso{display:none;background:#3a2c07;color:#ffd97a;padding:6px 14px;font-size:12px;border-bottom:1px solid #5a4410}
+#rutas .fila{font-size:13px}
+.leyenda{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--tenue);margin-top:6px}
+.leyenda i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
+@media (max-width:820px){body{height:auto;min-height:100%}main{display:block}#lienzo{height:56vh;min-height:300px}aside{border-left:0;border-top:1px solid var(--linea)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AMZN · mapa de probabilidades</h1>
+  <span id="precio">—</span><span id="cambio"></span>
+  <span id="estado"><span id="punto"></span><span id="estadoTxt">sin conexión</span></span>
+</header>
+<div id="aviso"></div>
+<main>
+  <div id="lienzo"><canvas id="c"></canvas></div>
+  <aside>
+    <div class="bloque">
+      <div class="etq">Ruta más probable ahora</div>
+      <div class="grande" id="rutaTop">—</div>
+      <div class="nota" id="situacion">Esperando precio…</div>
+    </div>
+    <div class="bloque">
+      <div class="etq">Las cinco rutas del día · al abrir → ahora</div>
+      <div id="rutas"></div>
+      <p class="nota">El grosor de cada línea es su probabilidad en este momento. Las líneas se fijan en la apertura y no se mueven; lo que cambia durante el día es su peso.</p>
+    </div>
+    <div class="bloque">
+      <div class="etq">Cierre de hoy, desde este minuto</div>
+      <div class="fila"><span>Cierra en verde</span><span id="pVerde">—</span></div>
+      <div class="fila"><span>Mitad de las veces</span><span id="r50">—</span></div>
+      <div class="fila"><span>8 de cada 10</span><span id="r80">—</span></div>
+      <div class="fila"><span>19 de cada 20</span><span id="r95">—</span></div>
+    </div>
+    <div class="bloque">
+      <div class="etq">¿Cierra por encima de…?</div>
+      <input id="nivel" inputmode="decimal" placeholder="un precio, por ejemplo 270">
+      <div class="fila" style="margin-top:6px"><span>Por encima</span><span id="pArriba">—</span></div>
+      <div class="fila"><span>Por debajo</span><span id="pAbajo">—</span></div>
+    </div>
+    <div class="bloque">
+      <div class="etq">Datos del mapa</div>
+      <div class="fila"><span>Apertura de hoy</span><span id="vAp">—</span></div>
+      <div class="fila"><span>Días con apertura parecida</span><span id="nDias">—</span></div>
+      <div class="fila"><span>Historia</span><span id="historia">—</span></div>
+      <div class="fila"><span>Cierre de ayer</span><span id="vAyer">—</span></div>
+      <div class="fila"><span>Un día normal</span><span id="vSigma">—</span></div>
+    </div>
+    <div class="bloque">
+      <div class="etq">Precio en vivo</div>
+      <input id="clave" placeholder="clave de Finnhub" autocomplete="off" spellcheck="false">
+      <div class="dos"><button class="primario" id="conectar">Conectar</button><button id="demo">Ver demostración</button></div>
+      <p class="nota">La clave se guarda solo en este navegador.</p>
+      <div class="dos"><input id="mAyer" inputmode="decimal" placeholder="cierre de ayer"><input id="mSigma" inputmode="decimal" placeholder="día normal %"></div>
+      <p class="nota">Estos dos se rellenan solos; cámbialos solo si ves un dato equivocado.</p>
+    </div>
+    <p class="nota">Las rutas muestran qué hizo el precio en días pasados que abrieron como hoy. Son frecuencias, no una predicción segura. No es una recomendación.</p>
+  </aside>
+</main>
+<script>
+const MAPA = /*MAPA*/null;
+const ESTADO = /*ESTADO*/{sigma:0.015,ayer:null,fecha:""};
+const NOMBRES = ["Baja fuerte", "Baja", "Plano", "Sube", "Sube fuerte"], COLORES = ["#f6465d", "#f29aa5", "#9db4d6", "#86dcb8", "#2ebd85"];
+// ===== cálculo (sin pantalla) =====
+function busca(bordes, z){ let i = 0; while (i < bordes.length && z > bordes[i]) i++; return i; }
+function probDebajo(cdf, qc, d){              // fracción de días parecidos cuyo cambio hasta el cierre (en σ) quedó por debajo de d
+  if (d <= cdf[0]) return qc[0] / 200; if (d >= cdf[cdf.length - 1]) return 1 - (100 - qc[qc.length - 1]) / 200;
+  for (let i = 1; i < cdf.length; i++) if (d <= cdf[i]) { const w = cdf[i] === cdf[i - 1] ? 0 : (d - cdf[i - 1]) / (cdf[i] - cdf[i - 1]); return (qc[i - 1] + w * (qc[i] - qc[i - 1])) / 100; }
+  return 1;
+}
+function cuantil(cdf, qc, q){ for (let i = 1; i < qc.length; i++) if (q <= qc[i]) { const w = (q - qc[i - 1]) / (qc[i] - qc[i - 1]); return cdf[i - 1] + w * (cdf[i] - cdf[i - 1]); } return cdf[cdf.length - 1]; }
+function mapaDelDia(mapa, apertura, ayer, sigma){ const k = busca(mapa.bordes_apertura, Math.log(apertura / ayer) / sigma); return {k, d: mapa.dia[k]}; }
+function vivoDe(mapa, m, precio, ayer, sigma){ const v = mapa.vivo[m < 0 ? 0 : Math.min(389, m) + 1], z = Math.log(precio / ayer) / sigma, k = busca(v.b, z); return {cdf: v.c[k], z, k}; }
+function pesosVivos(mapa, cdf, precio, apertura, sigma){   // probabilidad de acabar en cada una de las 5 rutas, vista desde el precio de ahora
+  const cum = [0, ...mapa.bordes_ruta.map(e => probDebajo(cdf, mapa.qc, Math.log(apertura * Math.exp(sigma * e) / precio) / sigma)), 1]; return cum.slice(1).map((c, i) => Math.max(0, c - cum[i]));
+}
+function probArriba(mapa, cdf, nivel, precio, sigma){ return 1 - probDebajo(cdf, mapa.qc, Math.log(nivel / precio) / sigma); }
+function minutoNY(d){
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "short"}).formatToParts(d).map(x => [x.type, x.value]));
+  const h = +p.hour % 24; return {m: h * 60 + +p.minute - 570, s: +p.second, fecha: `${p.year}-${p.month}-${p.day}`, finde: p.weekday === "Sat" || p.weekday === "Sun", hora: `${String(h).padStart(2, "0")}:${p.minute}`};
+}
+const _suaves = new Map();
+function suave(c){ if (!_suaves.has(c)) { const o = c.map((_, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 6); j <= Math.min(c.length - 1, i + 6); j++) { s += c[j]; n++; } return s / n; }); o[0] = c[0]; _suaves.set(c, o); } return _suaves.get(c); }
+function horaDe(m){ const t = m + 570; return `${Math.floor(t / 60)}:${String(((t % 60) + 60) % 60).padStart(2, "0")}`; }
+// ===== fin del cálculo =====
+if (typeof document !== "undefined") (function(){
+const $ = id => document.getElementById(id), cv = $("c"), cx = cv.getContext("2d");
+const G = {precio: null, ayer: ESTADO.ayer, sigma: ESTADO.sigma, serie: [], demo: null, ws: null, fecha: "", ancla: null};
+const guarda = {get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }};
+function dinero(x){ return x == null || !isFinite(x) ? "—" : x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+function pct(x){ return x == null || !isFinite(x) ? "—" : (x * 100).toFixed(0) + " %"; }
+function ahora(){ return G.demo ? {m: G.demo.m, fecha: G.demo.fecha, finde: false, hora: horaDe(G.demo.m), s: 0} : minutoNY(new Date()); }
+function estado(txt, color){ $("estadoTxt").textContent = txt; $("punto").style.background = color || "var(--tenue)"; }
+function aviso(txt){ const a = $("aviso"); a.style.display = txt ? "block" : "none"; a.textContent = txt || ""; }
+function anota(m, p){
+  const u = G.serie[G.serie.length - 1];
+  if (u && u.m === m) u.p = p; else if (!u || m > u.m) G.serie.push({m, p});
+  if (!G.demo && G.fecha) guarda.set("mapa_serie_" + G.fecha, JSON.stringify(G.serie.slice(-800)));
+}
+// El ancla es el precio de apertura: ahí se fijan las líneas del día. Antes de abrir es provisional (el precio de pre mercado).
+function ancla(p0, firme, fecha){ if (!(p0 > 0)) return; G.ancla = {p0, firme, fecha}; if (firme && !G.demo) guarda.set("mapa_ancla", JSON.stringify(G.ancla)); }
+function precioNuevo(p, cuando){
+  if (!(p > 0)) return; const t = G.demo ? ahora() : minutoNY(cuando || new Date());
+  if (!G.demo && t.fecha !== G.fecha) { G.fecha = t.fecha; G.serie = []; G.ancla = null; }
+  G.precio = p; if (t.m >= -120 && t.m < 390) anota(t.m, p);
+  if (!G.demo && !(G.ancla && G.ancla.firme && G.ancla.fecha === t.fecha)) { if (t.m < 0) ancla(p, false, t.fecha); else if (!G.ancla || G.ancla.pre) ancla(p, false, t.fecha); }
+  if (G.ancla && t.m < 0) G.ancla.pre = true; else if (G.ancla) G.ancla.pre = false;
+  pinta();
+}
+// ----- panel -----
+function rangoRuta(i, p0){ const e = MAPA.bordes_ruta.map(x => p0 * Math.exp(G.sigma * x)); return i === 0 ? `menos de ${dinero(e[0])}` : i === 4 ? `más de ${dinero(e[3])}` : `${dinero(e[i - 1])} – ${dinero(e[i])}`; }
+function panel(t, dia, w, v){
+  $("precio").textContent = dinero(G.precio);
+  const ch = G.precio && G.ayer ? G.precio / G.ayer - 1 : null;
+  $("cambio").textContent = ch == null ? "" : `${ch >= 0 ? "+" : ""}${(ch * 100).toFixed(2)} %`; $("cambio").style.color = ch >= 0 ? "var(--verde)" : "var(--rojo)";
+  $("vAyer").textContent = dinero(G.ayer); $("vSigma").textContent = G.sigma ? `${(G.sigma * 100).toFixed(2)} % · ${dinero(G.precio ? G.precio * G.sigma : null)} $` : "—";
+  $("historia").textContent = `${MAPA.desde.slice(0, 4)}–${MAPA.hasta.slice(0, 4)} · ${MAPA.dias.toLocaleString("es")} días`;
+  $("vAp").textContent = G.ancla ? dinero(G.ancla.p0) + (G.ancla.firme ? "" : t.m < 0 ? " (provisional)" : " (aproximada)") : "—"; $("nDias").textContent = dia ? dia.d.n : "—";
+  if (!dia) { for (const id of ["rutaTop", "pVerde", "r50", "r80", "r95", "pArriba", "pAbajo"]) $(id).textContent = "—"; $("rutas").innerHTML = "";
+    $("situacion").textContent = !G.precio ? "Esperando precio…" : "Falta el cierre de ayer."; return; }
+  const w0 = dia.d.rutas.map(r => r.peso), ww = w || w0, top = ww.indexOf(Math.max(...ww));
+  $("rutaTop").innerHTML = `<span style="color:${COLORES[top]}">${NOMBRES[top]}</span> · ${pct(ww[top])}`;
+  const cerrado = t.finde || t.m >= 390;
+  $("situacion").textContent = cerrado ? "Mercado cerrado. Mañana antes de abrir se dibuja el mapa nuevo." : t.m < 0 ? "Antes de abrir: mapa provisional con el precio de pre mercado. Se fija a las 9:30." : `A las ${t.hora}. Cierre ${rangoRuta(top, G.ancla.p0)}. Al abrir tenía ${pct(w0[top])}.`;
+  $("rutas").innerHTML = [4, 3, 2, 1, 0].map(i => `<div class="fila" style="${i === top ? "font-weight:650" : ""}"><span style="color:${COLORES[i]}">■ ${NOMBRES[i]} <span style="color:var(--tenue);font-weight:400">${rangoRuta(i, G.ancla.p0)}</span></span><span>${pct(w0[i])} → ${pct(ww[i])}</span></div>`).join("");
+  if (v && G.precio) { const q = x => G.precio * Math.exp(G.sigma * cuantil(v.cdf, MAPA.qc, x)), pv = probArriba(MAPA, v.cdf, G.ayer, G.precio, G.sigma);
+    $("pVerde").textContent = pct(pv); $("pVerde").style.color = pv >= .5 ? "var(--verde)" : "var(--rojo)";
+    $("r50").textContent = `${dinero(q(25))} – ${dinero(q(75))}`; $("r80").textContent = `${dinero(q(10))} – ${dinero(q(90))}`; $("r95").textContent = `${dinero(q(2.5))} – ${dinero(q(97.5))}`;
+    const n = parseFloat(($("nivel").value || "").replace(",", "."));
+    if (n > 0) { const pa = probArriba(MAPA, v.cdf, n, G.precio, G.sigma); $("pArriba").textContent = pct(pa); $("pAbajo").textContent = pct(1 - pa); } else $("pArriba").textContent = $("pAbajo").textContent = "—";
+  } else for (const id of ["pVerde", "r50", "r80", "r95", "pArriba", "pAbajo"]) $(id).textContent = "—";
+}
+// ----- gráfico -----
+function pinta(){
+  const t = ahora(), listo = G.ancla && G.ayer > 0 && G.sigma > 0, dia = listo ? mapaDelDia(MAPA, G.ancla.p0, G.ayer, G.sigma) : null;
+  const enHora = !t.finde && t.m >= -120 && t.m < 390, v = listo && G.precio && enHora ? vivoDe(MAPA, t.m, G.precio, G.ayer, G.sigma) : null;
+  const w = v ? pesosVivos(MAPA, v.cdf, G.precio, G.ancla.p0, G.sigma) : null; panel(t, dia, w, v);
+  const r = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W * r || cv.height !== H * r) { cv.width = W * r; cv.height = H * r; }
+  cx.setTransform(r, 0, 0, r, 0, 0); cx.clearRect(0, 0, W, H);
+  const izq = 8, der = 64, arr = 14, aba = 26, x0 = Math.min(0, ...(G.serie.length ? [G.serie[0].m] : [0])), x1 = 390;
+  let lo = Infinity, hi = -Infinity; const ve = x => { if (isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } };
+  G.serie.forEach(q => ve(q.p)); ve(G.precio); ve(G.ayer);
+  const P = d => G.ancla.p0 * Math.exp(G.sigma * d);
+  if (dia) { ve(P(Math.min(...dia.d.franjas[0]))); ve(P(Math.max(...dia.d.franjas[5]))); }
+  if (!isFinite(lo)) { cx.fillStyle = "#8b98a8"; cx.font = "14px sans-serif"; cx.fillText("Conecta el precio en vivo o abre la demostración.", 16, 40); return; }
+  const pad = (hi - lo) * 0.06 || hi * 0.005; lo -= pad; hi += pad;
+  const X = m => izq + (m - x0) / (x1 - x0) * (W - izq - der), Y = p => arr + (hi - p) / (hi - lo) * (H - arr - aba);
+  cx.font = "11px -apple-system,Segoe UI,sans-serif"; cx.lineWidth = 1; cx.strokeStyle = "#1c232d"; cx.fillStyle = "#8b98a8"; cx.textAlign = "left";
+  const paso = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50].find(p => (hi - lo) / p <= 9) || 100;
+  for (let p = Math.ceil(lo / paso) * paso; p < hi; p += paso) { cx.beginPath(); cx.moveTo(izq, Y(p)); cx.lineTo(W - der, Y(p)); cx.stroke(); cx.fillText(p.toFixed(paso < 1 ? 1 : 0), W - der + 6, Y(p) + 4); }
+  cx.textAlign = "center";
+  for (let m = Math.ceil(x0 / 60) * 60 + 30; m <= 390; m += 60) { cx.beginPath(); cx.moveTo(X(m), arr); cx.lineTo(X(m), H - aba); cx.stroke(); cx.fillText(horaDe(m), X(m), H - 8); }
+  if (x0 < 0) { cx.fillStyle = "rgba(255,255,255,.03)"; cx.fillRect(X(x0), arr, X(0) - X(x0), H - arr - aba); cx.fillStyle = "#8b98a8"; cx.fillText("pre mercado", (X(x0) + X(0)) / 2, arr + 12); }
+  if (G.ayer) { cx.setLineDash([3, 4]); cx.strokeStyle = "#566174"; cx.beginPath(); cx.moveTo(izq, Y(G.ayer)); cx.lineTo(W - der, Y(G.ayer)); cx.stroke(); cx.setLineDash([]); cx.textAlign = "left"; cx.fillStyle = "#566174"; cx.fillText("ayer", izq + 4, Y(G.ayer) - 4); }
+  if (dia) {
+    cx.save(); cx.beginPath(); cx.rect(izq, arr, W - izq - der, H - arr - aba); cx.clip();
+    const f = dia.d.franjas, franja = (a, b, col) => { cx.fillStyle = col; cx.beginPath(); for (let m = 0; m < 390; m++) cx.lineTo(X(m), Y(P(f[b][m]))); for (let m = 389; m >= 0; m--) cx.lineTo(X(m), Y(P(f[a][m]))); cx.closePath(); cx.fill(); };
+    franja(0, 5, "rgba(120,150,200,.07)"); franja(1, 4, "rgba(120,150,200,.07)"); franja(2, 3, "rgba(120,150,200,.08)");
+    const ww = w || dia.d.rutas.map(q => q.peso), top = ww.indexOf(Math.max(...ww)), orden = [0, 1, 2, 3, 4].sort((a, b) => ww[a] - ww[b]);
+    cx.lineJoin = "round"; cx.lineCap = "round";
+    for (const i of orden) { const c = suave(dia.d.rutas[i].camino); cx.globalAlpha = 0.25 + 0.75 * Math.min(1, ww[i] * 2.2); cx.strokeStyle = COLORES[i]; cx.lineWidth = 1 + 13 * ww[i];
+      cx.beginPath(); for (let m = 0; m < 390; m += 2) cx.lineTo(X(m), Y(P(c[m]))); cx.lineTo(X(389), Y(P(c[389]))); cx.stroke(); }
+    cx.globalAlpha = 1; cx.restore();
+    cx.font = "600 11px -apple-system,Segoe UI,sans-serif"; cx.textAlign = "right";
+    for (const i of orden) { const y = Y(P(suave(dia.d.rutas[i].camino)[389])); cx.fillStyle = COLORES[i]; cx.globalAlpha = i === top ? 1 : .8; cx.fillText(pct(ww[i]), W - der - 6, y - (4 + 6.5 * ww[i])); }
+    cx.globalAlpha = 1;
+    cx.strokeStyle = "#566174"; cx.fillStyle = "#566174"; cx.beginPath(); cx.arc(X(0), Y(G.ancla.p0), 3, 0, 7); cx.fill();
+  }
+  if (G.serie.length) { cx.strokeStyle = "#ffffff"; cx.lineWidth = 2; cx.lineJoin = "round"; cx.beginPath(); G.serie.forEach((q, i) => i ? cx.lineTo(X(q.m), Y(q.p)) : cx.moveTo(X(q.m), Y(q.p))); cx.stroke();
+    const u = G.serie[G.serie.length - 1], sube = G.ayer ? G.precio >= G.ayer : true; cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(X(u.m), Y(u.p), 4, 0, 7); cx.fill();
+    cx.fillStyle = sube ? "#2ebd85" : "#f6465d"; cx.fillRect(W - der + 2, Y(G.precio) - 9, der - 4, 18); cx.fillStyle = "#06101f"; cx.textAlign = "left"; cx.font = "600 11px -apple-system,Segoe UI,sans-serif"; cx.fillText(dinero(G.precio), W - der + 6, Y(G.precio) + 4); }
+}
+// ----- precio en vivo (Finnhub) -----
+async function cotiza(clave){
+  try { const r = await fetch(`https://finnhub.io/api/v1/quote?symbol=AMZN&token=${encodeURIComponent(clave)}`); if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "clave" : "red");
+    const q = await r.json(), hoy = minutoNY(new Date()), tq = q.t ? minutoNY(new Date(q.t * 1000)) : null, deHoy = tq && tq.fecha === hoy.fecha;
+    if (!$("mAyer").value) { const a = deHoy ? q.pc : q.c; if (a > 0) G.ayer = a; }               // antes de abrir, el último cierre es el de ayer
+    if (deHoy && q.o > 0 && hoy.m >= 1 && !hoy.finde) ancla(q.o, true, hoy.fecha);
+    if (q.c > 0 && deHoy) precioNuevo(q.c, new Date(q.t * 1000)); else pinta(); return true;
+  } catch(e){ aviso(e.message === "clave" ? "Finnhub no acepta esa clave. Revísala." : "Esta ventana no deja salir a internet. Abre el archivo en Chrome o Safari (doble clic desde la carpeta de Descargas), no en la vista previa de Claude."); return e.message !== "clave"; }
+}
+function conecta(){
+  const clave = $("clave").value.trim(); if (!clave) { aviso("Pega tu clave de Finnhub para ver el precio en vivo."); return; }
+  if (!/^[A-Za-z0-9_]{20,80}$/.test(clave)) { aviso("Eso no parece la clave completa. En el panel de Finnhub usa el botón de copiar que está junto a la clave: si la seleccionas con el ratón se copian los puntos."); estado("clave incompleta", "var(--rojo)"); return; }
+  guarda.set("mapa_clave", clave); G.demo = null; clearInterval(G.reloj); aviso(""); if (G.ws) { try { G.ws.onclose = null; G.ws.close(); } catch(e){} }
+  const t = minutoNY(new Date()); if (G.fecha !== t.fecha) { G.fecha = t.fecha; G.ancla = null; try { G.serie = JSON.parse(guarda.get("mapa_serie_" + t.fecha) || "[]"); } catch(e){ G.serie = []; }
+    try { const a = JSON.parse(guarda.get("mapa_ancla") || "null"); if (a && a.fecha === t.fecha && a.firme) G.ancla = a; } catch(e){} }
+  estado("conectando…", "var(--ambar)");
+  cotiza(clave).then(ok => { if (!ok) { estado("clave no válida", "var(--rojo)"); return; }
+    const ws = G.ws = new WebSocket(`wss://ws.finnhub.io?token=${encodeURIComponent(clave)}`);
+    ws.onopen = () => { ws.send(JSON.stringify({type: "subscribe", symbol: "AMZN"})); estado("en vivo", "var(--verde)"); };
+    ws.onmessage = ev => { try { const j = JSON.parse(ev.data); if (j.type === "trade" && j.data && j.data.length) { const u = j.data[j.data.length - 1]; precioNuevo(u.p, new Date(u.t)); } } catch(e){} };
+    ws.onclose = () => { estado("reconectando…", "var(--ambar)"); setTimeout(() => { if (G.ws === ws && !G.demo) conecta(); }, 4000); };
+    ws.onerror = () => { try { ws.close(); } catch(e){} };
+  });
+}
+// cada minuto: repinta y, si la apertura oficial aún no está fijada, la pide
+setInterval(() => { if (G.demo) return; const t = minutoNY(new Date()), cl = guarda.get("mapa_clave");
+  if (cl && G.ws && !t.finde && t.m >= 1 && t.m < 390 && !(G.ancla && G.ancla.firme && G.ancla.fecha === t.fecha)) cotiza(cl); else pinta(); }, 30000);
+// ----- demostración con un día pasado -----
+function demostracion(){
+  if (G.ws) { try { G.ws.onclose = null; G.ws.close(); } catch(e){} G.ws = null; }
+  const k = Math.floor(Math.random() * MAPA.dia.length), d = MAPA.dia[k], mu = d.muestras[Math.floor(Math.random() * d.muestras.length)];
+  const ayer = G.ayer || MAPA.cierre_ultimo, sg = G.sigma || MAPA.sigma_ultima, p0 = ayer * Math.exp(sg * d.z);
+  G.ayer = ayer; G.sigma = sg; G.demo = {m: 0, fecha: mu.f}; G.serie = []; G.fecha = ""; G.ancla = {p0, firme: true, fecha: mu.f};
+  aviso(`DEMOSTRACIÓN: el recorrido es el del ${mu.f}, puesto sobre el precio de hoy. No es el precio real.`); estado("demostración", "var(--ambar)");
+  clearInterval(G.reloj); precioNuevo(p0);
+  G.reloj = setInterval(() => { const dm = G.demo; if (!dm) return clearInterval(G.reloj); dm.m = Math.min(389, dm.m + 1); precioNuevo(p0 * Math.exp(sg * mu.d[dm.m])); if (dm.m >= 389) clearInterval(G.reloj); }, 180);
+}
+// ----- arranque -----
+$("conectar").onclick = conecta; $("demo").onclick = demostracion; $("nivel").oninput = pinta;
+$("mAyer").onchange = () => { const x = parseFloat($("mAyer").value.replace(",", ".")); if (x > 0) { G.ayer = x; guarda.set("mapa_ayer", JSON.stringify({v: x, f: minutoNY(new Date()).fecha})); pinta(); } };
+$("mSigma").onchange = () => { const x = parseFloat($("mSigma").value.replace(",", ".")); if (x > 0) { G.sigma = x / 100; guarda.set("mapa_sigma", String(x)); pinta(); } };
+addEventListener("resize", pinta);
+const cl = guarda.get("mapa_clave"), sg = parseFloat(guarda.get("mapa_sigma") || "");
+if (sg > 0) { G.sigma = sg / 100; $("mSigma").value = sg; }
+try { const a = JSON.parse(guarda.get("mapa_ayer") || "null"); if (a && a.f === minutoNY(new Date()).fecha) { G.ayer = a.v; $("mAyer").value = a.v; } } catch(e){}
+if (location.hash === "#prueba") demostracion(); else if (cl) { $("clave").value = cl; conecta(); } else pinta();
+})();
+</script>
+</body>
+</html>

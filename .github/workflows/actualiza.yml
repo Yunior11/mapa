@@ -1,0 +1,25 @@
+name: Actualiza el mapa (día normal y último cierre)
+on:
+  schedule:
+    - cron: "40 10 * * 1-5"      # hacia las 5:40 de Nueva York, antes del pre mercado fuerte
+    - cron: "10 13 * * 1-5"      # repaso hacia las 8:10
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: actualiza
+  cancel-in-progress: false
+jobs:
+  actualiza:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q yfinance
+      - run: python actualiza.py
+      - run: |
+          git config user.name "mapa"; git config user.email "mapa@users.noreply.github.com"
+          git add index.html && git commit -q -m "Mapa: día normal y cierre de hoy" || exit 0
+          git push -q
