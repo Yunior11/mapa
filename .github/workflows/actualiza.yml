@@ -1,27 +1,56 @@
 name: Actualiza el mapa
+# Una sola tarea se queda encendida desde la madrugada hasta el cierre y actualiza ella misma (cada 30 minutos antes de abrir,
+# cada 15 durante la sesión). Así no depende de que el reloj de GitHub dispare a su hora, que a veces llega horas tarde.
+# Los horarios de abajo solo sirven para arrancarla (y volver a arrancarla si se cae); antes de 6 horas se releva a sí misma.
 on:
   schedule:
-    - cron: "40 10 * * 1-5"      # hacia las 5:40 de Nueva York, antes del pre mercado fuerte
-    - cron: "10 13 * * 1-5"      # repaso hacia las 8:10
-    - cron: "7,22,37,52 14-20 * * 1-5"   # cada 15 minutos de la sesión: la cadena de opciones y el recorrido del día
-    - cron: "25 21 * * 1-5"      # 16:25: califica el día y deja listo el de mañana
+    - cron: "5 8,9,11,12 * * 1-5"    # arranques de madrugada (3:05, 4:05, 6:05 y 7:05 de Nueva York)
+    - cron: "40 10 * * 1-5"          # 5:40
+    - cron: "10 13 * * 1-5"          # 8:10
+    - cron: "7 14-20 * * 1-5"        # cada hora de la sesión, por si hubiera que volver a arrancar
+    - cron: "25 21,23 * * 1-5"       # 16:25 y 18:25: calificación del día si la tarea larga no llegó
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: actualiza
   cancel-in-progress: false
 jobs:
   actualiza:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -q yfinance
-      - run: python actualiza.py
-      - run: |
+      - name: Actualiza (y sigue encendida durante la sesión)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           git config user.name "mapa"; git config user.email "mapa@users.noreply.github.com"
-          git add -A && git commit -q -m "Mapa: día normal y cierre de hoy" || exit 0
-          git push -q
+          inicio=$(date +%s)
+          while true; do
+            git pull -q --rebase --autostash origin main || true
+            python actualiza.py || echo "::warning::la actualización falló esta vez; se intenta en la siguiente"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Actualiza el mapa"
+              for i in 1 2 3; do git push -q origin HEAD:main && break; git pull -q --rebase origin main || true; done
+            fi
+            dia=$(TZ=America/New_York date +%u); hm=$((10#$(TZ=America/New_York date +%H%M)))
+            seg=$((10#$(TZ=America/New_York date +%H) * 3600 + 10#$(TZ=America/New_York date +%M) * 60))
+            # fuera de 3:00–16:12 de un día de semana: una sola actualización y fin
+            if [ "$dia" -gt 5 ] || [ "$hm" -lt 300 ] || [ "$hm" -ge 1612 ]; then echo "fuera de horario: fin"; break; fi
+            # relevo: antes del límite de 6 horas, lanza otra igual y termina
+            if [ $(( $(date +%s) - inicio )) -gt 18000 ]; then
+              gh api -X POST "repos/${{ github.repository }}/actions/workflows/actualiza.yml/dispatches" -f ref=main && echo "relevo lanzado" || echo "::warning::no se pudo lanzar el relevo"
+              break
+            fi
+            if [ "$hm" -lt 915 ]; then espera=1800; else espera=840; fi
+            hasta_cierre=$(( 16 * 3600 + 13 * 60 - seg ))          # la última vuelta, justo después del cierre, califica el día
+            if [ "$hasta_cierre" -gt 0 ] && [ "$hasta_cierre" -lt "$espera" ]; then espera=$hasta_cierre; fi
+            echo "$(TZ=America/New_York date +%H:%M) hecho; siguiente en $((espera / 60)) min"
+            sleep "$espera"
+          done

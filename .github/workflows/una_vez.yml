@@ -1,0 +1,21 @@
+name: Actualiza el mapa una vez (a mano)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  una:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q yfinance
+      - run: |
+          git config user.name "mapa"; git config user.email "mapa@users.noreply.github.com"
+          python actualiza.py
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Actualiza el mapa (a mano)"
+          for i in 1 2 3; do git push -q origin HEAD:main && break; git pull -q --rebase origin main || true; done
