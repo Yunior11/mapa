@@ -1,9 +1,10 @@
 # Mapa de probabilidades · AMZN
 
-Página personal: el gráfico en vivo de Amazon sobre las rutas que siguió el precio en días pasados que abrieron de forma parecida.
+Página: https://yunior11.github.io/mapa/
 
-- `index.html` es la página (se genera con `construye.py` a partir de `plantilla.html` y `mapa_AMZN.json`).
-- `motor_mapa.py` calcula el mapa a partir de velas de 1 minuto (los datos no están aquí).
-- El precio en vivo lo pone cada visitante con su propia clave de Finnhub, que se guarda solo en su navegador.
+- `plantilla.html`: la página (gráfico, abanico desde el precio de ahora, tablas).
+- `mapa_AMZN.json`: las frecuencias medidas en la historia minuto a minuto (lo produce `motor_mapa.py`; los datos de un minuto no están aquí).
+- `actualiza.py` + `.github/workflows/actualiza.yml`: cada mañana lee el último cierre, el día normal, el VIX y la gamma del mercado, y reconstruye `index.html`.
+- `construye.py`: junta plantilla + mapa + estado del día.
 
-Son frecuencias del pasado, no predicciones. No es una recomendación de inversión.
+No es una recomendación de inversión.
