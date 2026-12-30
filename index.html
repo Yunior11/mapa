@@ -419,7 +419,7 @@ function pinta(){
       cx.font = `700 ${fs + 2}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "right"; cx.lineJoin = "round";
       ZONAS.forEach(([a, b, col, op, p], i) => { const x = W - der - 5, y = ys[i] + 5; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(p + " %", x, y); cx.fillStyle = i === 2 ? "#dbe6fb" : col; cx.fillText(p + " %", x, y); });
     }
-    if (pMeta) { const dentro = pMeta > lo && pMeta < hi, y = dentro ? Y(pMeta) : arr + fs + 8, txt = `${OP.rotulo}: comprada ahora, gana +${Math.round(OP.meta * 100)} % en ${dinero(pMeta)}${dentro ? "" : " ↑ (más arriba de lo que cabe aquí)"}`;
+    if (pMeta) { const dentro = pMeta > lo && pMeta < hi, y = dentro ? Y(pMeta) : arr + fs + 8, txt = chico ? `${OP.rotulo.replace("vence ", "")}: +${Math.round(OP.meta * 100)} % en ${dinero(pMeta)}${dentro ? "" : " ↑"}` : `${OP.rotulo}: comprada ahora, gana +${Math.round(OP.meta * 100)} % en ${dinero(pMeta)}${dentro ? "" : " ↑ (más arriba de lo que cabe aquí)"}`;
       if (dentro) { cx.setLineDash([5, 4]); cx.lineWidth = 1.5; cx.strokeStyle = "#ffd166"; cx.beginPath(); cx.moveTo(izq, y); cx.lineTo(W - der, y); cx.stroke(); cx.setLineDash([]); }
       cx.font = `600 ${fs}px -apple-system,Segoe UI,sans-serif`; cx.textAlign = "left"; cx.lineJoin = "round"; cx.lineWidth = 4; cx.strokeStyle = "rgba(14,17,22,.85)"; cx.strokeText(txt, izq + 6, y - 5); cx.fillStyle = "#ffd166"; cx.fillText(txt, izq + 6, y - 5); }
     cx.restore();
