@@ -1,8 +1,11 @@
-name: Actualiza el mapa (día normal y último cierre)
+name: Actualiza el mapa
 on:
   schedule:
     - cron: "40 10 * * 1-5"      # hacia las 5:40 de Nueva York, antes del pre mercado fuerte
     - cron: "10 13 * * 1-5"      # repaso hacia las 8:10
+    - cron: "7 15 * * 1-5"       # 10:07: la opción de fábrica con precios de la sesión
+    - cron: "7 18 * * 1-5"       # 13:07: lo mismo, a media sesión
+    - cron: "25 21 * * 1-5"      # 16:25: califica el día y deja listo el de mañana
   workflow_dispatch:
 permissions:
   contents: write
@@ -21,5 +24,5 @@ jobs:
       - run: python actualiza.py
       - run: |
           git config user.name "mapa"; git config user.email "mapa@users.noreply.github.com"
-          git add index.html estado.json diario.json && git commit -q -m "Mapa: día normal y cierre de hoy" || exit 0
+          git add -A && git commit -q -m "Mapa: día normal y cierre de hoy" || exit 0
           git push -q

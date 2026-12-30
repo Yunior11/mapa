@@ -1,54 +1,119 @@
-"""Tarea de cada mañana: cierres diarios de AMZN (día normal y último cierre), VIX y gamma del mercado; reconstruye la página.
-Si se le dan archivos (python actualiza.py DIX.csv VIX.csv sigma ayer fecha) no sale a internet: sirve para probar."""
-import csv, io, json, math, subprocess, sys, urllib.request
-from datetime import datetime
+"""Tarea de cada día: cierres de AMZN (día normal y último cierre), VIX, gamma del mercado, fecha de resultados,
+la opción de fábrica (call del mes) y la calificación del propio mapa; reconstruye la página.
+Si se le dan archivos (python actualiza.py DIX.csv VIX.csv sigma ayer fecha [precios.csv]) no sale a internet: sirve para probar."""
+import csv, io, json, math, os, subprocess, sys, urllib.request
+from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
-UA = {"User-Agent": "Mozilla/5.0 (mapa; uso personal)"}
+UA = {"User-Agent": "Mozilla/5.0 (mapa; uso personal)"}; R = 0.04
+MAPA = json.load(open("mapa_AMZN.json")); BORDES = MAPA["bordes_vix"]
+PUB = json.load(open("resultados_AMZN.json"))
 def baja(url): return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read().decode()
+def N(x): return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+def bs_call(S, K, T, v):
+    if T <= 0 or v <= 0: return max(S - K, 0)
+    d1 = (math.log(S / K) + (R + v * v / 2) * T) / (v * math.sqrt(T)); return S * N(d1) - K * math.exp(-R * T) * N(d1 - v * math.sqrt(T))
+def vol_impl(p, S, K, T):
+    if not p > bs_call(S, K, T, 0.01) + 1e-6: return None
+    a, b = 0.01, 6
+    for _ in range(60):
+        m = (a + b) / 2
+        if bs_call(S, K, T, m) > p: b = m
+        else: a = m
+    return None if b > 5.9 else (a + b) / 2
 def gamma_de(texto, hasta):
     f = [(r["date"], float(r["gex"])) for r in csv.DictReader(io.StringIO(texto)) if r.get("gex") and r["date"] <= hasta]
     d, g = f[-1]; ant = [x for _, x in f[-253:-1]]; p = 100 * sum(x < g for x in ant) / len(ant)
     return dict(fecha=d, pct=round(p, 1), estado="negativa" if g < 0 else "alta" if p >= 80 else "baja" if p <= 20 else "media")
-def vix_de(texto, hasta):
-    f = [(datetime.strptime(r["DATE"], "%m/%d/%Y").strftime("%Y-%m-%d"), float(r["CLOSE"])) for r in csv.DictReader(io.StringIO(texto))]
-    return [v for d, v in f if d <= hasta][-1]
-def diario_de(fechas, cierres, vix_texto, bordes):
-    """Historia diaria para el panel de opciones: retorno de cada día, día normal (σ de 20 días) hasta ese día y grupo de VIX de ese día."""
-    vx = {}
-    try: vx = {datetime.strptime(x["DATE"], "%m/%d/%Y").strftime("%Y-%m-%d"): float(x["CLOSE"]) for x in csv.DictReader(io.StringIO(vix_texto))}
-    except Exception as e: print("diario sin VIX:", e)
+def vix_dic(texto): return {datetime.strptime(x["DATE"], "%m/%d/%Y").strftime("%Y-%m-%d"): float(x["CLOSE"]) for x in csv.DictReader(io.StringIO(texto))}
+def grupo_vix(v, sd): return sum(v / (sd * math.sqrt(252) * 100) > b for b in BORDES)
+def diario_de(fechas, cierres, vx, pub):
+    """Historia diaria para el panel de opciones: retorno de cada día, día normal (σ de 20 días) hasta ese día, grupo de VIX y si fue la sesión de reacción a resultados."""
     r = [0.0] + [math.log(cierres[i] / cierres[i - 1]) for i in range(1, len(cierres))]; s, g = [], []
     for i in range(len(r)):
         if i < 20: s.append(0); g.append(-1); continue
         v = r[i - 19:i + 1]; m = sum(v) / 20; sd = math.sqrt(sum((x - m) ** 2 for x in v) / 19); s.append(round(sd, 5))
-        x = vx.get(fechas[i]); g.append(sum(x / (sd * math.sqrt(252) * 100) > b for b in bordes) if x and sd > 0 else -1)
-    return dict(desde=fechas[0], hasta=fechas[-1], r=[round(x, 5) for x in r], s=s, g=g)
-BORDES = json.load(open("mapa_AMZN.json"))["bordes_vix"]; dj = None
+        x = vx.get(fechas[i]); g.append(grupo_vix(x, sd) if x and sd > 0 else -1)
+    e = [1 if i > 0 and fechas[i - 1] in pub else 0 for i in range(len(r))]
+    return dict(desde=fechas[0], hasta=fechas[-1], r=[round(x, 5) for x in r], s=s, g=g, e=e)
+def mensual(vencs, hoy, minimo=14):
+    """El vencimiento mensual (tercer viernes) más cercano al que le queden al menos `minimo` días."""
+    for v in sorted(vencs):
+        d = date.fromisoformat(v)
+        if 15 <= d.day <= 21 and d.weekday() in (3, 4) and (d - hoy).days >= minimo: return v
+def opcion_de(tk, hoy, S, vivo):
+    venc = mensual(tk.options, hoy)
+    if not venc: return None
+    c = tk.option_chain(venc).calls; T = ((date.fromisoformat(venc) - hoy).days + 0.3) / 365; fil = []
+    for _, o in c.iterrows():
+        K = float(o["strike"])
+        if abs(K / S - 1) > 0.08: continue
+        b, a, u = float(o.get("bid") or 0), float(o.get("ask") or 0), float(o.get("lastPrice") or 0)
+        p = (a + b) / 2 if (vivo and a > 0 and b > 0 and (a - b) / a < 0.25) else u
+        v = vol_impl(p, S, K, T) if p > 0 else None
+        if v and 0.08 < v < 1.5: fil.append([K, round(v, 4)])
+    return dict(venc=venc, S=round(S, 2), vivo=vivo, strikes=fil) if len(fil) >= 3 else None
+def califica(tk, fechas, cierres, vx, pub, previa):
+    """El mapa se califica solo: para cada sesión terminada, ¿cayó el cierre dentro de las franjas que el mapa daba al abrir y a las 12:00?"""
+    b = tk.history(period="60d", interval="5m", auto_adjust=False); b.index = b.index.tz_convert("America/New_York")
+    ya = {x["f"]: x for x in previa}; idx = {f: i for i, f in enumerate(fechas)}; r = [0.0] + [math.log(cierres[i] / cierres[i - 1]) for i in range(1, len(cierres))]
+    for f, d in b.groupby(b.index.strftime("%Y-%m-%d")):
+        i = idx.get(f)
+        if f in ya or i is None or i < 25 or len(d) < 76: continue
+        v = r[i - 20:i]; m = sum(v) / 20; sd = math.sqrt(sum((x - m) ** 2 for x in v) / 19); x = vx.get(fechas[i - 1])
+        se = sd * (MAPA["factor_vix"][grupo_vix(x, sd)] if x else 1) * (MAPA["factor_resultados"] if fechas[i - 1] in pub else 1)
+        p0 = float(d["Open"].iloc[0]); c = float(cierres[i]); z0 = math.log(c / p0) / se; q = MAPA["cono"][0]["q"][-1]
+        am = d[d.index.strftime("%H:%M") < "12:00"]; pm = float(am["Close"].iloc[-1]); serie = [p0] + [float(y) for y in am["Close"]]
+        mi = MAPA["ms"].index(150); rango = math.log(max(serie) / min(serie)) / se; bo = MAPA["bordes_rango"][mi]; mu = MAPA["mult"][mi][0 if rango < bo[0] else 1 if rango < bo[1] else 2]
+        zm = math.log(c / pm) / se; qm = [y * mu for y in MAPA["cono"][mi]["q"][-1]]
+        dentro = lambda z, qq: [int(qq[2] < z < qq[4]), int(qq[1] < z < qq[5]), int(qq[0] < z < qq[6])]
+        ya[f] = dict(f=f, p0=round(p0, 2), c=round(c, 2), lo=round(p0 * math.exp(se * q[1]), 2), hi=round(p0 * math.exp(se * q[5]), 2), a=dentro(z0, q), d=dentro(zm, qm))
+    return [ya[k] for k in sorted(ya)]
+dj = None; est = {}
 if len(sys.argv) > 5:
-    dix, vix = open(sys.argv[1]).read(), open(sys.argv[2]).read(); sigma, ayer, fecha = float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]
+    dix, vix = open(sys.argv[1]).read(), open(sys.argv[2]).read(); sigma, ayer, fecha = float(sys.argv[3]), float(sys.argv[4]), sys.argv[5]; vx = vix_dic(vix)
     if len(sys.argv) > 6:
-        f = [x for x in csv.DictReader(open(sys.argv[6]))]; dj = diario_de([x["date"] for x in f], [float(x["close"]) for x in f], vix, BORDES)
+        f = [x for x in csv.DictReader(open(sys.argv[6]))]; dj = diario_de([x["date"] for x in f], [float(x["close"]) for x in f], vx, set(PUB["fechas"]))
+    if os.path.exists("estado.json"): est = {k: v for k, v in json.load(open("estado.json")).items() if k in ("opcion", "calif")}
 else:
     import yfinance as yf
-    h = yf.Ticker("AMZN").history(period="3mo", interval="1d", auto_adjust=False)["Close"].dropna()
-    ny = datetime.now(ZoneInfo("America/New_York"))
-    if h.index[-1].strftime("%Y-%m-%d") == ny.strftime("%Y-%m-%d") and ny.hour * 60 + ny.minute < 16 * 60 + 10: h = h.iloc[:-1]      # la sesión de hoy aún no ha cerrado
+    tk = yf.Ticker("AMZN"); ny = datetime.now(ZoneInfo("America/New_York")); hoy = ny.date(); minuto = ny.hour * 60 + ny.minute
+    hh = tk.history(period="10y", interval="1d", auto_adjust=False)["Close"].dropna(); h = hh
+    en_sesion = h.index[-1].strftime("%Y-%m-%d") == hoy.isoformat() and minuto < 16 * 60 + 10
+    if en_sesion: h = h.iloc[:-1]                                                             # la sesión de hoy aún no ha cerrado
     r = [math.log(h.iloc[i] / h.iloc[i - 1]) for i in range(len(h) - 20, len(h))]; m = sum(r) / 20
-    sigma = math.sqrt(sum((x - m) ** 2 for x in r) / 19); ayer = float(h.iloc[-1]); fecha = h.index[-1].strftime("%Y-%m-%d"); dix = vix = None
-    try:
-        hh = yf.Ticker("AMZN").history(period="10y", interval="1d", auto_adjust=False)["Close"].dropna(); hh = hh[hh.index <= h.index[-1]]
-    except Exception as e: hh = None; print("sin historia larga:", e)
+    sigma = math.sqrt(sum((x - m) ** 2 for x in r) / 19); ayer = float(h.iloc[-1]); fecha = h.index[-1].strftime("%Y-%m-%d"); dix = vix = None; vx = {}
     try: dix = baja("https://squeezemetrics.com/monitor/static/DIX.csv")
     except Exception as e: print("sin gamma:", e)
-    try: vix = baja("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv")
+    try: vix = baja("https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"); vx = vix_dic(vix)
     except Exception as e: print("sin VIX:", e)
+    try:                                                                                      # próxima fecha de resultados
+        cal = tk.calendar; prox = cal.get("Earnings Date") if isinstance(cal, dict) else None
+        for d in (prox or []):
+            s = d.isoformat()[:10]
+            if s >= hoy.isoformat() and all(abs((date.fromisoformat(x) - d).days) > 20 for x in PUB["fechas"]): PUB["fechas"].append(s); print("fecha de resultados nueva:", s)
+            elif s >= hoy.isoformat():
+                cerca = [x for x in PUB["fechas"] if abs((date.fromisoformat(x) - d).days) <= 20 and x >= hoy.isoformat()]
+                if cerca and cerca[0] != s: PUB["fechas"][PUB["fechas"].index(cerca[0])] = s; print("fecha de resultados corregida:", cerca[0], "→", s)
+        PUB["fechas"].sort(); json.dump(PUB, open("resultados_AMZN.json", "w"), ensure_ascii=False, indent=0)
+    except Exception as e: print("resultados no leídos:", e)
+    pub = set(PUB["fechas"]); fs = [d.strftime("%Y-%m-%d") for d in h.index]; cs = [float(x) for x in h.values]
+    if len(h) > 500: dj = diario_de(fs, cs, vx, pub)
+    previo = json.load(open("estado.json")) if os.path.exists("estado.json") else {}
+    try:
+        vivo = en_sesion and 9 * 60 + 50 <= minuto; S = float(hh.iloc[-1]) if vivo else ayer
+        op = opcion_de(tk, hoy, S, vivo); est["opcion"] = op or previo.get("opcion"); print("opción de fábrica:", op and (op["venc"], op["S"], op["vivo"], len(op["strikes"])))
+    except Exception as e: est["opcion"] = previo.get("opcion"); print("opción no leída:", e)
+    try:
+        cal = califica(tk, fs, cs, vx, pub, json.load(open("calificacion.json")) if os.path.exists("calificacion.json") else [])
+        json.dump(cal, open("calificacion.json", "w"), separators=(",", ":"))
+        est["calif"] = dict(n=len(cal), desde=cal[0]["f"], hasta=cal[-1]["f"], a=[sum(x["a"][k] for x in cal) for k in range(3)], d=[sum(x["d"][k] for x in cal) for k in range(3)], ult=cal[-1]) if cal else None
+        print("calificación:", est["calif"])
+    except Exception as e: est["calif"] = previo.get("calif"); print("calificación no hecha:", e)
 if not (0.003 < sigma < 0.15): sys.exit("σ fuera de rango: no se toca la página")
-est = dict(sigma=round(sigma, 5), ayer=round(ayer, 2), fecha=fecha)
-try: est["vix"] = vix_de(vix, fecha)
-except Exception as e: print("VIX no leído:", e)
+est.update(sigma=round(sigma, 5), ayer=round(ayer, 2), fecha=fecha, resultados=[x for x in PUB["fechas"] if x >= (date.fromisoformat(fecha) - timedelta(days=7)).isoformat()])
+if vx: est["vix"] = max((d, v) for d, v in vx.items() if d <= fecha)[1]
 try: est["gamma"] = gamma_de(dix, fecha)
 except Exception as e: print("gamma no leída:", e)
-if len(sys.argv) <= 5 and hh is not None and len(hh) > 500: dj = diario_de([d.strftime("%Y-%m-%d") for d in hh.index], [float(x) for x in hh.values], vix, BORDES)
 if dj: json.dump(dj, open("diario.json", "w"), separators=(",", ":")); print("diario", dj["desde"], "→", dj["hasta"], len(dj["r"]), "días")
-json.dump(est, open("estado.json", "w")); print(est)
+json.dump(est, open("estado.json", "w")); print({k: v for k, v in est.items() if k != "opcion"})
 subprocess.check_call([sys.executable, "construye.py", "estado.json"])

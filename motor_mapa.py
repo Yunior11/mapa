@@ -25,10 +25,21 @@ for m in ms:
     b = np.quantile(rango[ent, m], [1 / 3, 2 / 3]); g = np.searchsorted(b, rango[:, m]); fin = X[:, -1] - X[:, m]
     iqr = lambda x: np.subtract(*np.percentile(x, [90, 10]))
     bordes_r.append(np.round(b, 3).tolist()); mult.append([round(float(iqr(fin[ent & (g == k)]) / iqr(fin[ent])), 3) for k in range(3)])
+# --- día de reacción a resultados (la sesión siguiente a la publicación): cuánto más ancho es
+RES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resultados_AMZN.json"); f_res = 1.0; reac = np.zeros(len(f), bool)
+if os.path.exists(RES):
+    pub = set(json.load(open(RES))["fechas"]); fs = [str(x.date()) for x in f]; reac = np.array([i > 0 and fs[i - 1] in pub for i in range(len(fs))])
+    xr = X[ent & reac, -1]; xn = X[ent & ~reac, -1]; q = lambda v: np.subtract(*np.percentile(v, [90, 10]))
+    f_res = round(float(q(xr) / q(xn)), 2); print("días de reacción a resultados:", int((ent & reac).sum()), "· anchura apertura→cierre frente a un día corriente: ×", f_res, "· brecha de apertura media |%|:", round(float(np.abs(np.log(M[ent & reac, 0] / ay.values[ent & reac])).mean() * 100), 2))
+# --- biblioteca de caminos reales (sin fecha, en días normales desde la apertura): 24 por grupo de VIX, repartidos de peor a mejor día
+caminos = []
+for k in range(5):
+    i = np.where(ent & ~reac & (vg == k))[0]; i = i[np.argsort(X[i, -1])]; el = i[np.round(np.linspace(0, len(i) - 1, 26)[1:-1]).astype(int)]
+    caminos.append([np.diff(np.round(X[j] * 500).astype(int), prepend=0).tolist() for j in el])
 # día de muestra para la demostración (uno corriente)
 i = np.where(ent)[0][-200:]; cand = i[np.argsort(np.abs(oc[i] - 0.6))[:1]][0]
 out = dict(v=3, hasta=str(f[ent][-1].date()), dias=int(ent.sum()), q=Q, paso=PASO, ms=ms, cono=cono, bordes_rango=bordes_r, mult=mult,
-           bordes_vix=np.round(bv, 3).tolist(), factor_vix=np.round(fv, 3).tolist(),
+           factor_resultados=f_res, caminos=caminos, escala_caminos=500, bordes_vix=np.round(bv, 3).tolist(), factor_vix=np.round(fv, 3).tolist(),
            muestra=dict(f=str(f[cand].date()), ayer=round(float(ay.iloc[cand]), 2), sigma=round(float(sig.iloc[cand]), 5), vix=float(vix.iloc[cand]), p=np.round(M[cand], 2).tolist()))
 json.dump(out, open(SAL, "w"), separators=(",", ":")); print("días", int(ent.sum()), "→", out["hasta"], "·", os.path.getsize(SAL) // 1024, "KB", "· factor VIX", out["factor_vix"])
 print("multiplicadores por lo agitado (min 30, 120, 240, 330):", [mult[ms.index(m)] for m in (30, 120, 240, 330)])
