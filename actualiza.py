@@ -40,18 +40,30 @@ def mensual(vencs, hoy, minimo=14):
     for v in sorted(vencs):
         d = date.fromisoformat(v)
         if 15 <= d.day <= 21 and d.weekday() in (3, 4) and (d - hoy).days >= minimo: return v
-def opcion_de(tk, hoy, S, vivo):
+def opcion_de(tk, hoy, S, vivo, hora):
     venc = mensual(tk.options, hoy)
     if not venc: return None
-    c = tk.option_chain(venc).calls; T = ((date.fromisoformat(venc) - hoy).days + 0.3) / 365; fil = []
+    ch = tk.option_chain(venc); c = ch.calls; T = ((date.fromisoformat(venc) - hoy).days + 0.3) / 365; fil = []
+    num = lambda x: float(x) if x == x and x is not None else 0.0
+    # El precio de la acción que corresponde a estas cotizaciones (van con unos 15 minutos de retraso y la acción no): se saca de la propia cadena,
+    # con calls y puts del mismo strike (paridad). Sin esto, si la acción se movió en esos minutos, la volatilidad sale torcida.
+    S_op = S
+    if vivo:
+        pu = {float(o["strike"]): (num(o.get("bid")), num(o.get("ask"))) for _, o in ch.puts.iterrows()}; par = []
+        for _, o in c.iterrows():
+            K = float(o["strike"]); b, a = num(o.get("bid")), num(o.get("ask")); pb, pa = pu.get(K, (0, 0))
+            if abs(K / S - 1) < 0.03 and b > 0 and a > 0 and pb > 0 and pa > 0 and (a - b) / a < 0.2 and (pa - pb) / pa < 0.2: par.append((a + b) / 2 - (pa + pb) / 2 + K * math.exp(-R * T))
+        if len(par) >= 2:
+            par.sort(); med = par[len(par) // 2]
+            if abs(med / S - 1) < 0.03: S_op = med
     for _, o in c.iterrows():
         K = float(o["strike"])
-        if abs(K / S - 1) > 0.08: continue
-        b, a, u = float(o.get("bid") or 0), float(o.get("ask") or 0), float(o.get("lastPrice") or 0)
-        p = (a + b) / 2 if (vivo and a > 0 and b > 0 and (a - b) / a < 0.25) else u
-        v = vol_impl(p, S, K, T) if p > 0 else None
-        if v and 0.08 < v < 1.5: fil.append([K, round(v, 4)])
-    return dict(venc=venc, S=round(S, 2), vivo=vivo, strikes=fil) if len(fil) >= 3 else None
+        if abs(K / S - 1) > 0.085: continue
+        b, a, u = num(o.get("bid")), num(o.get("ask")), num(o.get("lastPrice")); bien = vivo and a > 0 and b > 0 and (a - b) / a < 0.25
+        p = (a + b) / 2 if bien else u
+        v = vol_impl(p, S_op, K, T) if p > 0 else None
+        if v and 0.08 < v < 1.5: fil.append([K, round(v, 4), round(b, 2) if bien else None, round(a, 2) if bien else None])
+    return dict(venc=venc, S=round(S_op, 2), S_yahoo=round(S, 2), vivo=vivo, hora=hora, strikes=fil) if len(fil) >= 3 else None
 def busca(b, z): return sum(z > x for x in b)
 def prob_fijos(m, z):
     t = MAPA["tabla_fijos"][min(len(MAPA["ms"]) - 1, m // MAPA["paso"])]; return t["p"][busca(t["b"], z)] if t["b"] else t["p"][0]
@@ -123,7 +135,7 @@ else:
     previo = json.load(open("estado.json")) if os.path.exists("estado.json") else {}
     try:
         vivo = en_sesion and 9 * 60 + 50 <= minuto; S = float(hh.iloc[-1]) if vivo else ayer
-        op = opcion_de(tk, hoy, S, vivo); est["opcion"] = op or previo.get("opcion"); print("opción de fábrica:", op and (op["venc"], op["S"], op["vivo"], len(op["strikes"])))
+        op = opcion_de(tk, hoy, S, vivo, ny.strftime("%H:%M")); est["opcion"] = op or previo.get("opcion"); print("opción de fábrica:", op and (op["venc"], "S de la cadena", op["S"], "S de Yahoo", op["S_yahoo"], op["vivo"], len(op["strikes"]), [x for x in op["strikes"] if abs(x[0] / op["S"] - 1) < 0.012]))
     except Exception as e: est["opcion"] = previo.get("opcion"); print("opción no leída:", e)
     try:
         cal = califica(tk, fs, cs, vx, pub, json.load(open("calificacion.json")) if os.path.exists("calificacion.json") else [])
