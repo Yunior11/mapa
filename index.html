@@ -41,14 +41,17 @@ td,th{padding:3px 0 3px 10px;text-align:right;white-space:nowrap}td:first-child,
 .nw a{display:block;color:var(--texto);text-decoration:none;font-size:13px;line-height:1.35;padding:6px 0;border-bottom:1px solid var(--linea)}.nw a span{color:var(--tenue);font-size:11px;display:block}.nw a.cerca{border-left:3px solid #ffd166;padding-left:7px}.nw:empty::after{content:"Sin titulares todavía.";color:var(--tenue);font-size:12px}
 #cadena td,#cadena th{padding:3px 0 3px 6px;font-size:12.5px}
 .gordo{font-size:19px;line-height:1.3;font-weight:600}.gordo b{font-weight:750;font-variant-numeric:tabular-nums}
-.cara{font-size:26px;font-weight:800;letter-spacing:.01em;line-height:1.1;margin:6px 0 4px;padding:10px 12px;border-radius:8px;border-left:6px solid currentColor;background:rgba(255,255,255,.05)}.cara:empty{display:none}
+#franja{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 14px;border-bottom:1px solid var(--linea);background:var(--panel)}
+#selK{font:600 15px/1.2 inherit;font-family:inherit;color:var(--texto);background:var(--fondo);border:1px solid var(--linea);border-radius:8px;padding:7px 8px;width:auto;max-width:100%;flex:0 1 auto}
+.cara{font-size:19px;font-weight:800;line-height:1.1;padding:6px 12px;border-radius:8px;border-left:6px solid currentColor;background:rgba(255,255,255,.06);white-space:nowrap}.cara:empty{display:none}
+.metas3{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}.metas3 span{white-space:nowrap;font-size:12px;color:var(--tenue)}.metas3 b.m{font-size:15px;font-weight:750;color:#ffd166;margin-right:5px}.metas3 b.n{font-size:22px;font-weight:800;color:var(--texto)}.metas3 span.mia b.m{text-decoration:underline}.metas3 i{font-style:normal}.metas3 i.c{display:none}
 .alerta{color:#ffd97a;font-size:12px;margin-top:6px}.alerta:empty{display:none}
 details>summary{cursor:pointer;color:var(--acento);font-size:13px;padding:2px 0;list-style:none}details>summary::before{content:"▸ "}details[open]>summary::before{content:"▾ "}
 details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid var(--linea);margin-top:8px}
 .frase{font-size:15px;line-height:1.45}.frase b{font-variant-numeric:tabular-nums}
 .leyenda{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--tenue);margin-top:6px}
 .leyenda i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
-@media (max-width:820px){body{height:auto;min-height:100%}main{display:block}#lienzo{height:56vh;min-height:300px}aside{border-left:0;border-top:1px solid var(--linea)}}
+@media (max-width:820px){body{height:auto;min-height:100%}main{display:block}#lienzo{height:56vh;min-height:300px}aside{border-left:0;border-top:1px solid var(--linea)}#franja{gap:7px 10px;padding:8px 12px}#selK{font-size:14px;padding:6px}.cara{font-size:16px;padding:5px 9px;border-left-width:5px}.metas3{gap:2px 12px}.metas3 b.n{font-size:20px}.metas3 i.l{display:none}.metas3 i.c{display:inline}}
 </style>
 </head>
 <body>
@@ -58,13 +61,12 @@ details.bloque>summary{font-size:14px}.sub{padding:10px 0;border-top:1px solid v
   <span id="estado"><span id="punto"></span><span id="estadoTxt">sin conexión</span></span>
 </header>
 <div id="aviso"></div>
+<div id="franja" style="display:none"><select id="selK" title="Elegir strike"></select><span class="cara" id="mCara"></span><div id="metas" class="metas3"></div></div>
 <main>
   <div id="lienzo"><canvas id="c"></canvas></div>
   <aside>
     <div class="bloque">
       <div class="etq" id="mTitulo">Probabilidad de llegar a la ganancia</div>
-      <div class="cara" id="mCara"></div>
-      <table id="metas" class="metas"></table>
       <div class="nota" id="mNota">Esperando precio…</div>
       <div class="alerta" id="avisoOp"></div>
       <div class="alerta" id="avisoRes"></div>
@@ -254,8 +256,15 @@ function simulaOpcion(diario, o){
 function toque(caminos, meta){ let k = 0; const dias = []; for (const c of caminos) { const i = c.findIndex(v => v >= meta); if (i >= 0) { k++; dias.push(i + 1); } } dias.sort((a, b) => a - b); return {p: k / caminos.length, dia: dias.length ? dias[Math.floor(dias.length / 2)] : null}; }
 function regla(caminos, meta, stop){ let gana = 0, suma = 0, peor = 0; for (const c of caminos) { let v = c[c.length - 1]; for (let j = 0; j < c.length; j++) if ((meta != null && c[j] >= meta) || (stop != null && c[j] <= stop)) { v = c[j]; break; } if (v > 0) gana++; suma += v; peor = Math.min(peor, v); } return {gana: gana / caminos.length, medio: suma / caminos.length, peor}; }
 // ===== fin del cálculo =====
-// ¿la opción está cara o barata? lo que cobra por día frente a lo que la acción se movió en 20 sesiones; cortes = tercios de 100 meses reales (2018-2026, call del mes al precio)
-function caraBarata(iv, sigma){ if (!(iv > 0) || !(sigma > 0)) return null; const cobra = iv / Math.sqrt(252), razon = cobra / sigma; return {cobra, real: sigma, razon, etiqueta: razon < 0.92 ? "barata" : razon < 1.17 ? "normal" : razon < 1.28 ? "normal, algo cara" : "cara"}; }
+// ¿la opción está cara o barata? lo que cobra por día frente a lo que la acción se movió en 20 sesiones.
+// Cortes = tercios y mediana de 100 meses reales de calls de AMZN (2018-2026), aparte los 33 meses que cruzaban resultados, y por distancia del strike
+// (z = distancia al precio medida en movimientos normales hasta el vencimiento). Un valor por mes y tramo.
+const CORTES = {"z":[-1.5,-1.0,-0.5,0.0,0.5,1.0,1.5],"corte":{"0":[[1.133,0.979,0.888,0.811,0.795,0.78,0.865],[1.224,1.13,1.047,0.928,0.939,0.945,0.974],[1.305,1.196,1.171,1.123,1.123,1.115,1.135]],"1":[[1.653,1.464,1.301,1.258,1.292,1.341,1.377],[1.733,1.616,1.533,1.466,1.467,1.434,1.458],[1.783,1.708,1.598,1.55,1.553,1.555,1.567]]}};
+function caraBarata(iv, sigma, K, S, n, cruza){ if (!(iv > 0) || !(sigma > 0)) return null; const cobra = iv / Math.sqrt(252), razon = cobra / sigma;
+  const z = K > 0 && S > 0 ? Math.max(-1.5, Math.min(1.5, Math.log(K / S) / (sigma * Math.sqrt(Math.max(n || 1, 1))))) : 0, Z = CORTES.z, q = CORTES.corte[cruza ? "1" : "0"];
+  let i = 0; while (i < Z.length - 2 && z > Z[i + 1]) i++; const f = (z - Z[i]) / (Z[i + 1] - Z[i]), c = q.map(v => v[i] + (v[i + 1] - v[i]) * f);
+  return {cobra, real: sigma, razon, habitual: c[1], etiqueta: razon < c[0] ? "barata" : razon < c[1] ? "normal" : razon < c[2] ? "algo cara" : "cara"}; }
+const COLOR_CARA = {barata: "var(--verde)", normal: "var(--texto)", "algo cara": "var(--ambar)", cara: "var(--rojo)"};
 if (typeof module !== "undefined") module.exports = {caraBarata, medioDe, reparto, enSerie, busca, probFijos, fijosDe, grupoVix, habilAntes, habilDespues, tercerViernes, caminosDe, bsPrecio, volImplicita, diasHabiles, simulaOpcion, toque, regla, conoDesde, enMinuto, probDebajo, grupoAgitado, factorVix, minutoNY, horaDe};
 if (typeof document !== "undefined") (function(){
 const $ = id => document.getElementById(id), cv = $("c"), cx = cv.getContext("2d");
@@ -398,10 +407,11 @@ async function cotizaQ(clave){            // el Nasdaq (QQQ) en vivo, para separ
 // ----- una opción -----
 const OP = {clave: "", res: null};
 function num(id){ const x = parseFloat(($(id).value || "").replace(",", ".")); return isFinite(x) ? x : null; }
+function eligeK(k){ for (const id of ["oVenc", "oPrima"]) { $(id).value = ""; guarda.set("mapa_" + id, ""); } $("oK").value = k; guarda.set("mapa_oK", String(k)); $("oTipo").value = "C"; guarda.set("mapa_oTipo", "C"); pinta(); }
 function opcion(S){
   let K = num("oK"), prima = num("oPrima"), venc = $("oVenc").value, tipo = $("oTipo").value, fabrica = null; const meta = (num("oMeta") || 20) / 100, st = num("oStop"), stop = st ? -Math.abs(st) / 100 : null, t = S.t;
   const sg = x => (x >= 0 ? "+" : "") + (x * 100).toFixed(0) + " %", dia = f => { const d = new Date(f + "T12:00:00Z"); return `${d.getUTCDate()} ${["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"][d.getUTCMonth()]}`; };
-  const fuera = txt => { $("metas").innerHTML = ""; $("mCara").textContent = ""; $("mNota").textContent = txt; $("mTitulo").textContent = "Probabilidad de llegar a la ganancia"; $("gOpcion").textContent = "—"; $("gOpcion2").textContent = txt; $("avisoOp").textContent = ""; $("oRes").innerHTML = ""; $("oTabla").innerHTML = ""; $("oGraf").style.display = "none"; $("oNota").textContent = ""; };
+  const fuera = txt => { $("franja").style.display = "none"; $("metas").innerHTML = ""; $("mCara").textContent = ""; $("mNota").textContent = txt; $("mTitulo").textContent = "Probabilidad de llegar a la ganancia"; $("gOpcion").textContent = "—"; $("gOpcion2").textContent = txt; $("avisoOp").textContent = ""; $("oRes").innerHTML = ""; $("oTabla").innerHTML = ""; $("oGraf").style.display = "none"; $("oNota").textContent = ""; };
   if (!DIARIO || !(G.precio > 0) || !(G.sigma > 0)) return fuera("Falta el precio de la acción.");
   const frac = t.finde || t.m >= 389 ? 0 : t.m < 0 ? 1 : (389 - t.m) / 390;
   const F = !G.demo && ESTADO.opcion && ESTADO.opcion.venc >= t.fecha && ESTADO.opcion.strikes && ESTADO.opcion.strikes.length ? ESTADO.opcion : null; let h = MEDIO;
@@ -421,21 +431,28 @@ function opcion(S){
   $("oTitulo").textContent = `La opción · ${tipo === "C" ? "Call" : "Put"} ${K} · vence ${dia(venc)}`;
   const ord = n => n + ".º", sinLlegar = m => { let s = 0, n = 0; for (const c of C) if (!c.some(v => v >= m)) { s += c[c.length - 1]; n++; } return n ? s / n : null; };
   $("mTitulo").textContent = `${tipo === "C" ? "Call" : "Put"} ${K} · vence ${dia(venc)} · comprada ahora por ${fabrica ? "unos " + Math.round(prima * 100) : dinero(prima * 100)} $`;
-  $("metas").innerHTML = [...new Set([0.1, 0.15, 0.2, meta])].sort((a, b) => a - b).map(m => { const q = toque(C, m), n = Math.round(q.p * 100);
-    return `<tr><td>${sg(m)}</td><td style="width:99%"><span class="barra" style="width:${n}%;height:12px;background:#ffd166;margin:0"></span></td><td><span class="n">${n}</span> de cada 100</td></tr><tr class="s"><td colspan="3">${q.dia == null ? "no llegó ninguna vez" : `suele llegar el ${ord(q.dia)} día · hoy haría falta Amazon en ${dinero(R.precioPara(m, R.T0))}`}</td></tr>`; }).join("");
-  const sl = sinLlegar(meta); $("mNota").textContent = `${fabrica ? `Prima estimada: ${dinero(prima)} por acción. ${fabrica.yahoo || ""} Si tu bróker marca otra, escríbela en "La opción". ` : ""}Veces que la opción llegó a esa ganancia en algún cierre antes de vencer, en ${C.length.toLocaleString("es")} tramos pasados de Amazon de ${R.n} sesiones.${sl == null ? "" : ` Cuando no llegó al ${sg(meta)}, acabó de media en ${sg(sl)}.`}`;
+  $("franja").style.display = "flex"; $("metas").innerHTML = [...new Set([0.1, 0.15, 0.2, meta])].sort((a, b) => a - b).map(m => { const q = toque(C, m), n = Math.round(q.p * 100);
+    return `<span class="${m === meta ? "mia" : ""}" title="${q.dia == null ? "no llegó ninguna vez" : `suele llegar el ${ord(q.dia)} día; hoy haría falta Amazon en ${dinero(R.precioPara(m, R.T0))}`}"><b class="m">${sg(m)}</b><b class="n">${n}</b><i class="l"> de 100</i><i class="c">/100</i></span>`; }).join("");
+  const sl = sinLlegar(meta); $("mNota").textContent = `Arriba, sobre el gráfico: veces de cada 100 que la opción llegó a esa ganancia en algún cierre antes de vencer.${sl == null ? "" : ` Cuando no llegó al ${sg(meta)}, acabó de media en ${sg(sl)}.`}${fabrica ? ` Prima estimada: ${dinero(prima)} por acción. ${fabrica.yahoo || ""} Si tu bróker marca otra, escríbela en "La opción".` : ""}`;
   $("gOpcion").innerHTML = `<b>${Math.round(tq.p * 100)} de cada 100</b> veces llegó a <b>${sg(meta)}</b> antes de vencer`;
   $("gOpcion2").innerHTML = `Cuesta ${fabrica ? "unos " + Math.round(prima * 100) : dinero(prima * 100)} $ por contrato${fabrica ? ` (${fabrica.txt})` : ""}. Vendiendo al llegar${stop != null ? `, con stop en ${sg(stop)}` : ""}: gana ${pct(mia.gana)} de las veces, resultado medio <b style="color:${mia.medio >= 0 ? "var(--verde)" : "var(--rojo)"}">${sg(mia.medio)}</b>. Aguantando hasta el final: gana ${pct(fin.gana)}, medio <b style="color:${fin.medio >= 0 ? "var(--verde)" : "var(--rojo)"}">${sg(fin.medio)}</b>.`;
   $("avisoOp").textContent = R.cruza ? `Esta opción cruza los resultados de Amazon (${dia(pub)}, después del cierre). ${R.ajustado ? `La cuenta usa solo tramos pasados que también cruzaron resultados (${C.length}).` : "No hay bastantes tramos con resultados para ajustar la cuenta: tómala como optimista."}` : "";
-  const cb = caraBarata(R.iv, G.sigma), conEtq = cb && !R.cruza && Math.abs(K / G.precio - 1) <= 0.03, corta = conEtq ? cb.etiqueta.replace("normal, ", "") : "";
-  $("mCara").textContent = conEtq ? `${tipo === "C" ? "Call" : "Put"} ${corta}` : ""; $("mCara").style.color = {barata: "var(--verde)", normal: "var(--texto)", "algo cara": "var(--ambar)", cara: "var(--rojo)"}[corta] || "var(--texto)";
+  const cb = caraBarata(R.iv, G.sigma, K, G.precio, R.n, R.cruza), nomb = tipo === "C" ? "Call" : "Put";
+  $("mCara").textContent = cb ? `${nomb} ${cb.etiqueta}` : ""; $("mCara").style.color = cb ? COLOR_CARA[cb.etiqueta] : "var(--texto)";
+  { const sel = $("selK"); let h = "";                                                             // selector de strike, con su precio y su etiqueta, siempre a la vista
+    if (F) { const nF = venc === F.venc ? R.n : diasHabiles(t.fecha, F.venc).length + (frac > 0 ? 1 : 0), cruzaF = !!(reac && reac <= F.venc), TF = (diasEntre(t.fecha, F.venc) + frac * 0.3) / 365;
+      if (!fabrica) h += `<option value="" selected>Tu opción: ${nomb} ${K} · vence ${dia(venc)}</option>`;
+      for (const [k, v] of F.strikes) { if (Math.abs(k / G.precio - 1) > 0.085) continue; const e = caraBarata(v, G.sigma, k, G.precio, nF, cruzaF);
+        h += `<option value="${k}"${fabrica && k === K ? " selected" : ""}>Call ${k} · ${Math.round(bsPrecio("C", G.precio, k, TF, v) * (1 + medioDe(k, G.precio)) * 100)} $ · ${e ? e.etiqueta : "—"}</option>`; } }
+    sel.style.display = h ? "" : "none"; if (sel.dataset.h !== h && document.activeElement !== sel) { sel.dataset.h = h; sel.innerHTML = h; }
+    sel.onchange = () => { if (sel.value) { sel.blur(); eligeK(sel.value); } }; }
   const p2 = x => (x * 100).toFixed(2).replace(".", ",") + " %";
-  $("oRes").innerHTML = `Quedan <b>${R.n}</b> sesiones.<br>${cb ? `La ${tipo === "C" ? "call" : "put"} cobra un movimiento de <b>${p2(cb.cobra)}</b> al día; Amazon se movió <b>${p2(cb.real)}</b> al día en las últimas 20 sesiones. ${R.cruza ? "Cruza resultados, así que cobra de más por ese salto: aquí no vale decir cara o barata." : Math.abs(K / G.precio - 1) > 0.03 ? "Strike lejos del precio: la comparación con el pasado solo vale para los pegados al precio." : `<b>${cb.etiqueta[0].toUpperCase() + cb.etiqueta.slice(1)}</b>: cobra ${cb.razon.toFixed(2).replace(".", ",")} veces lo que Amazon se mueve; lo habitual es 1,17.`}` : ""}<br>` +
+  $("oRes").innerHTML = `Quedan <b>${R.n}</b> sesiones.<br>${cb ? `La ${tipo === "C" ? "call" : "put"} cobra un movimiento de <b>${p2(cb.cobra)}</b> al día; Amazon se movió <b>${p2(cb.real)}</b> al día en las últimas 20 sesiones. <b>${cb.etiqueta[0].toUpperCase() + cb.etiqueta.slice(1)}</b>: cobra ${cb.razon.toFixed(2).replace(".", ",")} veces lo que Amazon se mueve; lo habitual para este strike${R.cruza ? " cuando hay resultados por medio" : ""} es ${cb.habitual.toFixed(2).replace(".", ",")}.}` : ""}<br>` +
     `Al vencimiento no pierdes si AMZN cierra ${tipo === "C" ? "por encima" : "por debajo"} de <b>${dinero(be)}</b> (${sg(be / G.precio - 1)} desde ahora): pasó <b>${pct(fin.gana)}</b> de las veces.<br>` +
     `En ganancia en algún cierre antes de vencer: <b>${pct(algun)}</b>.`;
   const metas = [...new Set([0.1, 0.2, 0.3, 0.5, 1, meta])].sort((a, b) => a - b), hoyT = R.T0;
   $("oTabla").innerHTML = `<tr><th>Ganancia</th><th>La toca</th><th>Día típico</th><th>AMZN ahora en</th></tr>` + metas.map(m => { const q = toque(C, m); return `<tr style="${m === meta ? "font-weight:650" : ""}"><td>${sg(m)}</td><td>${pct(q.p)}</td><td>${q.dia == null ? "—" : q.dia + "º"}</td><td>${dinero(R.precioPara(m, hoyT))}</td></tr>`; }).join("");
-  $("oNota").textContent = `Calculado con ${C.length.toLocaleString("es")} tramos reales de AMZN de ${R.n} sesiones${R.parecido ? " (días con el VIX parecido al de hoy)" : ""}, puestos sobre el precio y el movimiento de hoy, como si la compraras ahora. "La toca" es al cierre de algún día. "Cara" o "barata" compara lo que cobra la opción con lo que Amazon viene moviéndose; en 100 meses reales no cambió las veces que se llegó a +20 %, es un dato del precio. El valor de la opción en los días intermedios sale de fórmula (ahí van dentro delta, gamma, theta y la volatilidad), no de precios reales de la opción, y descuenta la diferencia compra-venta al vender.`;
+  $("oNota").textContent = `Calculado con ${C.length.toLocaleString("es")} tramos reales de AMZN de ${R.n} sesiones${R.parecido ? " (días con el VIX parecido al de hoy)" : ""}, puestos sobre el precio y el movimiento de hoy, como si la compraras ahora. "La toca" es al cierre de algún día. "Cara" o "barata" compara lo que cobra la opción con lo que Amazon viene moviéndose, frente a lo que cobraron las calls de ese mismo strike en 100 meses reales (aparte los meses con resultados por medio). En esos meses no cambió las veces que se llegó a +20 %: es un dato del precio. El valor de la opción en los días intermedios sale de fórmula (ahí van dentro delta, gamma, theta y la volatilidad), no de precios reales de la opción, y descuenta la diferencia compra-venta al vender.`;
   // toda la cadena del mes: cuál strike llega más veces a la meta y cuál deja más de media
   if (F && fabrica) { const llave = [F.venc, t.fecha, Math.floor(Math.max(t.m, -1) / 5), Math.round(G.precio * 2), G.sigma, S.gv, reaccion, meta, F.strikes.length].join("|");
     if (OP.cadLlave !== llave) { OP.cadLlave = llave; OP.cad = []; const T = (diasEntre(t.fecha, F.venc) + frac * 0.3) / 365;
@@ -443,7 +460,7 @@ function opcion(S){
         if (r.error || r.caminos.length < 50) continue; const eps = G.precio * 0.01, pal = (r.valor(G.precio + eps, r.T0) / r.valor(G.precio, r.T0) - 1) * 100; OP.cad.push({k, pr, p: toque(r.caminos, meta).p, medio: regla(r.caminos, meta, null).medio, fin: regla(r.caminos, null, null), pal}); } }
     const A = OP.cad; if (A.length) { const mp = Math.max(...A.map(x => x.p)), mm = Math.max(...A.map(x => x.medio)), mpal = Math.max(...A.map(x => x.pal));
       $("cadena").innerHTML = `<tr><th>Strike</th><th>Cuesta</th><th>Por 1 %</th><th>Llega</th><th>Medio</th></tr>` + A.map(x => `<tr data-k="${x.k}" style="cursor:pointer;${x.k === K ? "font-weight:700;background:rgba(255,209,102,.10)" : ""}"><td style="color:var(--texto)">${x.k}${x.k <= G.precio ? "" : ""}</td><td>${Math.round(x.pr * 100)} $</td><td>${x.pal === mpal ? "★ " : ""}+${x.pal.toFixed(0)} %</td><td>${x.p === mp ? "★ " : ""}${Math.round(x.p * 100)}</td><td style="color:${x.medio >= 0 ? "var(--verde)" : "var(--rojo)"}">${x.medio === mm ? "★ " : ""}${sg(x.medio)}</td></tr>`).join("");
-      for (const tr of $("cadena").querySelectorAll("tr[data-k]")) tr.onclick = () => { for (const id of ["oVenc", "oPrima"]) { $(id).value = ""; guarda.set("mapa_" + id, ""); } $("oK").value = tr.dataset.k; guarda.set("mapa_oK", tr.dataset.k); $("oTipo").value = "C"; guarda.set("mapa_oTipo", "C"); pinta(); };
+      for (const tr of $("cadena").querySelectorAll("tr[data-k]")) tr.onclick = () => eligeK(tr.dataset.k);
       $("cadNota").textContent = `"Por 1 %": cuánto sube la call hoy si Amazon sube 1 %. "Llega": veces de cada 100 que tocó ${sg(meta)} antes de vencer. "Medio": resultado medio vendiendo ahí. Calls del ${dia(F.venc)}, compradas ahora. La fila marcada es la que se está midiendo; toca otra para medirla. ★ = la mayor de su columna. Las que están por encima del precio (${dinero(G.precio)}) suben más por cada 1 % de Amazon, pero llegan menos veces y, cuando no llegan, se pierde todo.`; } }
   else if (!F) { $("cadena").innerHTML = ""; $("cadNota").textContent = G.demo ? "" : "Sin cadena de opciones leída todavía."; }
   // gráfico: resultado de la opción según el precio de la acción
